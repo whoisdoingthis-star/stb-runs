@@ -1,7 +1,7 @@
 # 0088. Ollie's lane runs on the same GitHub runner; Simon's waits for a repository
 
 - **Date:** 2026-11-29
-- **Status:** Proposed (draft pull request; Mike merges)
+- **Status:** Accepted (Mike approved merging it, 29 Nov 2026, in Alf's project chat)
 - **Stated by:** Mike, 29 Nov 2026, in Alf's project: "now on to the runners for Stan, Ollie and Simon so that Alf can run his automated processes and builds". Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
