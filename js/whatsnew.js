@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-11-30-new-start-street', date: '2026-11-30', for: ['driver'], title: 'New starts go with their street',
+    what: 'A brand-new address on the sheet now shows next to the nearest house on its own street, not after whatever came before it on the sheet. If it still looks wrong, drag it once and Stan remembers.',
+    why: '7 Masefield Street turned up after 59 Sale Street on Run 6.',
+    say: "When a brand new address turns up on the sheet, I now put it with its own street, next to the nearest house number. If it still looks wrong, drag it once and I'll remember." },
   { id: '2026-11-29-stan-look', date: '2026-11-29', for: ['all'], title: 'Stan has a new look',
     what: 'Stan is now a round yellow robot with “Stan” on his belly, the map-pin antenna and cyan eyes. He’s the same Stan everywhere: on the Runs page, the cards, the Assistant button, the opening and the home-screen icon.',
     why: 'Mike chose one official look for each of the family’s helpers, so Stan matches the others.',

@@ -716,7 +716,7 @@ html.big .duty-actions { grid-template-columns: 1fr; }
 .sg-pause { background: var(--warn-bg); }
 .sg-wrap { background: var(--line); }
 
-/* ---- Stan (decisions 0021, 0082): sized by --stan; grille lights show how he's guiding ---- */
+/* ---- Stan (decisions 0021, 0084): sized by --stan; grille lights show how he's guiding ---- */
 .stan { display: inline-block; width: var(--stan, 48px); height: calc(var(--stan, 48px) * 1.17); flex: none; line-height: 0; }
 .stan.st-head { height: calc(var(--stan, 48px) * .944); } .stan.st-head svg { overflow: hidden; }
 .stan svg { width: 100%; height: 100%; overflow: visible; }

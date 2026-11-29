@@ -1,4 +1,4 @@
-// Stan: STB's little robot. His official look (Mike approved, 29 Nov 2026): docs/decisions/0082-stans-official-look.md
+// Stan: STB's little robot. His official look (Mike approved, 29 Nov 2026): docs/decisions/0084-stans-official-look.md
 // (earlier looks: 0033, 0032, 0021). Drawn from the Fellowship asset suite's SVGs (assets/stan/), not redrawn.
 // He is the face of help and good news, never something you need in order to understand a screen:
 // he always comes with words, keeps still for "reduce motion", and Settings -> Stan turns him off.

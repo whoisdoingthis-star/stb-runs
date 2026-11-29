@@ -1,4 +1,4 @@
-# Makes the home-screen icons from Stan's official app icon (decision 0082; before that, 0033 drew them from js/stan.js).
+# Makes the home-screen icons from Stan's official app icon (decision 0084; before that, 0033 drew them from js/stan.js).
 #   python3 tools/make-icons.py
 # The source is assets/stan/icons/app-512.png from the Fellowship asset suite: Stan on yellow. He sits well inside
 # the maskable safe zone (the middle 80%), so the same picture serves round and squircle crops.

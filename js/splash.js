@@ -6,7 +6,7 @@
 //    (app.js decides when; not while a run is on screen).
 //  - Sound (a soft note per beat) is OFF unless switched on in Settings: runs start around 5am.
 //    Phones only allow sound after a touch, so on a cold open it may stay silent anyway.
-// See docs/decisions/0033-brand.md (and 0016 for the first opening); his look since 29 Nov 2026 is decision 0082.
+// See docs/decisions/0033-brand.md (and 0016 for the first opening); his look since 29 Nov 2026 is decision 0084.
 import { stanFigure, STAN_DEFS } from './stan.js';
 
 const DAY_KEY = 'stb-splash-day';

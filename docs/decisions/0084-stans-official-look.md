@@ -1,8 +1,9 @@
-# 0082. Stan's official look: the round robot from the Fellowship asset suite
+# 0084. Stan's official look: the round robot from the Fellowship asset suite
 
 - **Date:** 2026-11-29
 - **Status:** Accepted (pull request for Mike's review)
 - **Stated by:** Mike, 29 Nov 2026, through Alf (bridge note 6d44aecb): a new official look for Stan, "round yellow body, 'Stan' on belly, map-pin antenna, cyan eyes, gold Z on back", replacing the egg head in [0033](0033-brand.md); the app should adopt it. Mike then said "Yes please" to starting the switch. Supersedes the drawing in 0033 (its rules on where Stan appears, the icon having no words, and the opening's length, sound and skip still stand).
+- **Number:** first drafted as 0082 on 29 Nov 2026. Three drafts and [0082](0082-new-start-with-its-street.md) all took that number at once; 0082 merged first, so this record became 0084 (Mike approved the renumbering, 29 Nov). Mapping: Stan as a product 0083, Stan's official look 0084, Lisa's Claude on the bridge 0085.
 
 ## Context
 Since 14 Nov Stan has been the egg-shaped head drawn in `js/stan.js` ([0033](0033-brand.md)). On 29 Nov Mike approved one look for each of the family's helpers (Alf, Simon, Stan, Ollie), made as a set: the *Fellowship asset suite* (claude.ai artifact HG1vBmb4w45ShNiSkhY9Pv, `stan/` folder). It holds 12 states of Stan as 3D pictures (PNG and WebP) and as SVG drawings, four head icons, the app icon, three animation samples and a `manifest.json` naming the states and their aliases (idle, success, paused, error, awaiting-approval). The rule from Alf: use these, don't make new art.
