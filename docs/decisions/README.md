@@ -86,6 +86,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0080 | [Photos copied to Drive each night, and a size watch](0080-photo-copies-and-size-watch.md) | 2026-11-28 | Accepted |
 | 0081 | [STB work runs in the cloud by default; the laptop bridge is for laptop-only work](0081-cloud-lane-for-bridge-jobs.md) | 2026-11-28 | Accepted |
 | 0082 | [A brand-new address goes with its own street](0082-new-start-with-its-street.md) | 2026-11-30 | Accepted |
+| 0083 | [Stan as a product for other run businesses: a design plan](0083-stan-as-a-product.md) | 2026-11-29 | Parked |
 | 0084 | [Stan's official look: the round robot from the Fellowship asset suite](0084-stans-official-look.md) | 2026-11-29 | Accepted |
 | 0085 | [Lisa's Claude on the bridge: two narrow tools](0085-lisas-claude-on-the-bridge.md) | 2026-11-29 | Accepted |
 | 0086 | [Alf runs point: one number registry, and jobs Alf hands straight to a build](0086-alf-runs-point.md) | 2026-11-29 | Accepted |
