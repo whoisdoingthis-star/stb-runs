@@ -1,8 +1,9 @@
-# 0082. Stan as a product for other run businesses: a design plan
+# 0083. Stan as a product for other run businesses: a design plan
 
 - **Date:** 2026-11-29
 - **Status:** Proposed (design only: nothing is built, signed up for or paid for. Each phase below needs Alf's approval, and Mike's where it costs money or changes live records)
 - **Stated by:** Mike, 29 Nov 2026, through Alf's ruling (bridge note 54dca7de): "APPROVED: a design-only plan for Stan as a product (tenants, owner login, intake, costs in NZD); no build, no sign-ups, no spend." Stan's first outline is bridge note 4d32205a; the gaps were first listed in the [roadmap review of 13 Nov](../roadmap.md#towards-a-product-for-run-owners-review-13-nov-2026).
+- **Number:** first drafted as 0082 on 29 Nov 2026. Three drafts and [0082](0082-new-start-with-its-street.md) all took that number at once; 0082 merged first, so this plan became 0083 (Mike approved the renumbering, 29 Nov). Mapping: Stan as a product 0083, Stan's official look 0084, Lisa's Claude on the bridge 0085.
 
 ## Context
 Stan (the STB Runs app) is used every day by one business: the family's Howick runs (06, 08, 10, 11, 13), 5 members. Checked 29 Nov 2026:

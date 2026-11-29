@@ -42,7 +42,7 @@ Where the app stands after its first week in use, looked at from the seat of som
 
 **Order of work proposed**: 1 and 2 next (they are what the owner would use daily), then 3 before anyone else's data comes in, then 4 and 5.
 
-**Design plan (29 Nov 2026):** tenants, logins and roles, sheets in, late alerts, email and costs in NZ dollars are worked through in [decision 0082](decisions/0082-stan-as-a-product.md) (proposed, design only).
+**Design plan (29 Nov 2026):** tenants, logins and roles, sheets in, late alerts, email and costs in NZ dollars are worked through in [decision 0083](decisions/0083-stan-as-a-product.md) (proposed, design only).
 
 ## Before relying on it
 - Rotate the Supabase secret key and change the RouteSmart password ([decision 0011](decisions/0011-known-security-shortcuts.md)).

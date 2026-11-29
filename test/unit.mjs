@@ -103,3 +103,29 @@ t('Different publications at one address share a tile, NZH first', () => { const
   t('size watch: no banner under 70%', () => assert.equal(usageWarning([row('photos', 45), row('database', 10)], h), null));
   t('size watch: at 70% it says how full and what to do', () => { const w = usageWarning([row('photos', 72.5)], h); assert.match(w.c[0].c[0], /72\.5% full.*2990 of 3000 photos are copied to Google Drive.*older than 60 days/); });
 }
+
+// 30 Nov 2026 sheet: the route number printed alone at a key report page's foot was read as a start with no
+// address ("Cannot read properties of undefined (reading 'toUpperCase')"), and the continuation page has no "Route Number:".
+{
+  const kr1 = { number: 2, items: [
+    { s: 'Key Report', x: 20, y: 790 }, { s: 'Saturday, November 7, 2026', x: 380, y: 790 },
+    { s: 'Truck:', x: 90, y: 760 }, { s: 'N/A', x: 130, y: 760 }, { s: 'Route Number:', x: 70, y: 700 }, { s: 'HOWICK06', x: 160, y: 700 },
+    { s: 'Publication:', x: 10, y: 670 }, { s: 'NZH', x: 110, y: 670 }, { s: 'Bundles:', x: 180, y: 670 }, { s: '0 with 150', x: 230, y: 670 }, { s: 'ODD:', x: 340, y: 670 }, { s: '8', x: 380, y: 670 }, { s: 'DRAW:', x: 440, y: 670 }, { s: '8', x: 490, y: 670 },
+    { s: 'Starts', x: 36, y: 620 }, { s: 'Service', x: 282, y: 620 }, { s: 'Draw', x: 396, y: 620 }, { s: 'Publication', x: 504, y: 620 },
+    { s: '95 Uxbridge Road', x: 36, y: 600 }, { s: 'WKLY6', x: 282, y: 600 }, { s: '1', x: 396, y: 600 }, { s: 'NZH', x: 504, y: 600 },
+    { s: 'HOWICK06', x: 530, y: 40 },
+  ] };
+  const kr2 = { number: 3, items: [
+    { s: 'Key Report', x: 20, y: 790 }, { s: 'Saturday, November 7, 2026', x: 380, y: 790 },
+    { s: 'Stops', x: 36, y: 740 }, { s: 'Service', x: 282, y: 740 }, { s: 'Draw', x: 396, y: 740 }, { s: 'Publication', x: 504, y: 740 },
+    { s: '7 Uxbridge Road', x: 36, y: 720 }, { s: 'WKLY6', x: 282, y: 720 }, { s: '0', x: 396, y: 720 }, { s: 'NZH', x: 504, y: 720 },
+    { s: 'HOWICK06', x: 530, y: 40 },
+  ] };
+  t('Key report: page-foot route is not a start, continuation page keeps its stops', () => {
+    const out = parseReport([page, kr1, kr2]);
+    assert.deepEqual(out.problems, []);
+    const kr = out.routes[0].keyReport;
+    assert.deepEqual(kr.starts.map((s) => s.address), ['95 Uxbridge Road']);
+    assert.deepEqual(kr.stops.map((s) => s.address), ['7 Uxbridge Road']);
+  });
+}

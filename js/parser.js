@@ -124,6 +124,8 @@ function parseKeyReportPage(page, out) {
     if (r) route = r;
     if (l.items.some((i) => i.s === 'Key Report')) dateText = l.items.filter((i) => i.s !== 'Key Report').map((i) => i.s).join(' ');
   }
+  // A continuation page has no "Route Number:" header, only the route printed alone at the foot (30 Nov 2026 sheet).
+  if (!route) route = lines.find((l) => l.items.length === 1 && /^[A-Z]+\d+$/.test(l.items[0].s))?.items[0].s || null;
   if (!route) { out.problems.push(`Page ${page.number}: key report without a route number`); return; }
   const kr = (out.keyReports[route] ||= { route, dateText, pubs: {}, starts: [], stops: [], complaints: [], wraps: [], counts: {} });
 
@@ -162,6 +164,8 @@ function parseKeyReportPage(page, out) {
       continue;
     }
 
+    // The route number printed alone at the foot of a page is not a row (30 Nov 2026 sheet).
+    if (l.items.length === 1 && first === route) continue;
     // A row of a Starts / Stops / Complaints / Wraps table.
     const cell = {};
     for (const it of l.items) {
@@ -175,6 +179,7 @@ function parseKeyReportPage(page, out) {
       if (cell.comments) current.comments = `${current.comments || ''} ${cell.comments}`.trim();
       continue;
     }
+    if (!cell.address) { current = null; continue; }   // no address: nothing to match, never a start/stop
     current = { ...cell };
     if (current.draw != null) current.draw = Number(current.draw);
     kr[section.name].push(current);
@@ -360,7 +365,7 @@ function parseTotalsOnlyPage(page, r) {
 // ---------- matching and checks ----------
 
 function splitKeyAddress(address, streets) {
-  const up = address.toUpperCase().replace(/\s+/g, ' ').trim();
+  const up = String(address || '').toUpperCase().replace(/\s+/g, ' ').trim();
   const match = [...streets].sort((a, b) => b.length - a.length).find((s) => up.endsWith(` ${s}`));
   if (match) return { number: up.slice(0, up.length - match.length).trim(), street: match };
   const m = /^(\S*\d\S*(?:\s*\/\s*\S+)?)\s+(.+)$/.exec(up);
