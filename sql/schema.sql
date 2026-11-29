@@ -2374,3 +2374,290 @@ do $$ begin
       public.bridge_status(), public.bridge__job_note() from anon, authenticated;
   end if;
 end $$;
+
+-- ---- Alf runs point: one number registry, and jobs Alf dispatches to a build (Mike, 29 Nov 2026: "ensuring all builds
+-- and updates are run through him to catch build sequence decision numbers are unique", "so that Alf can start picking
+-- this up directly and running point on each build without me needing to be the carrier ... Anything iffy bring to me";
+-- decision 0086, lesson L-019) ----
+-- 1. The registry. A number (an STB decision, a lesson, a Simon D-number...) is reserved here BEFORE anyone writes it,
+--    in one transaction that locks its series, so two sessions can never be handed the same one. Numbers are never
+--    re-issued, even when the work is dropped (a dropped number is marked abandoned). Server only.
+create table if not exists public.bridge_number_series (
+  series     text primary key check (series ~ '^[a-z0-9-]{2,40}$'),
+  label      text not null,
+  owner      text not null,                     -- the build whose repository the numbers live in
+  prefix     text not null default '',          -- 'L-' gives L-019
+  pad        int  not null default 4 check (pad between 1 and 6),
+  floor      int  not null default 0,           -- highest number already in use before the registry knew the series
+  created_at timestamptz not null default now()
+);
+create table if not exists public.bridge_numbers (
+  series      text not null references public.bridge_number_series(series),
+  num         int  not null check (num > 0),
+  title       text not null check (char_length(title) between 3 and 200),
+  build       text not null,                    -- who reserved it
+  ref         text,                             -- thread, branch, PR or job code
+  status      text not null default 'reserved' check (status in ('reserved', 'used', 'abandoned')),
+  reserved_at timestamptz not null default now(),
+  changed_at  timestamptz not null default now(),
+  primary key (series, num)
+);
+alter table public.bridge_number_series enable row level security;
+alter table public.bridge_numbers enable row level security;
+
+create or replace function public.bridge__num_label(p_series text, p_num int)
+returns text language sql stable security definer set search_path = public as $$
+  select s.prefix || lpad(p_num::text, s.pad, '0') from public.bridge_number_series s where s.series = p_series;
+$$;
+
+-- Alf adds a series once, with the highest number already used in that repository.
+create or replace function public.bridge_number_series_add(p_series text, p_label text, p_owner text,
+  p_highest_used int, p_prefix text default '', p_pad int default 4)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  insert into public.bridge_number_series (series, label, owner, prefix, pad, floor)
+  values (lower(p_series), p_label, lower(p_owner), coalesce(p_prefix, ''), coalesce(p_pad, 4), greatest(coalesce(p_highest_used, 0), 0))
+  on conflict (series) do update set floor = greatest(bridge_number_series.floor, excluded.floor);
+  return 'Series ' || lower(p_series) || ': next is ' || public.bridge__num_label(lower(p_series),
+    greatest((select floor from public.bridge_number_series where series = lower(p_series)),
+             coalesce((select max(num) from public.bridge_numbers where series = lower(p_series)), 0)) + 1);
+end $$;
+
+-- Reserve the next number. p_seen_highest: the highest number the caller can see in its repository; if the registry is
+-- behind (someone wrote a number without reserving), it jumps past it rather than hand out a clash.
+create or replace function public.bridge_reserve_number(p_series text, p_build text, p_title text,
+  p_ref text default null, p_seen_highest int default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare s public.bridge_number_series; n int;
+begin
+  select * into s from public.bridge_number_series where series = lower(p_series) for update;
+  if not found then
+    raise exception 'Unknown number series %. Known: %. Ask Alf to add it with bridge_number_series_add.', p_series,
+      (select string_agg(series, ', ' order by series) from public.bridge_number_series);
+  end if;
+  n := greatest(s.floor, coalesce(p_seen_highest, 0),
+                coalesce((select max(num) from public.bridge_numbers where series = s.series), 0)) + 1;
+  insert into public.bridge_numbers (series, num, title, build, ref) values (s.series, n, trim(p_title), lower(p_build), p_ref);
+  return public.bridge__num_label(s.series, n);
+end $$;
+
+-- Mark a number used (merged) or abandoned (work dropped; the number is still never re-issued).
+create or replace function public.bridge_number_mark(p_series text, p_num int, p_status text, p_ref text default null)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  if p_status not in ('used', 'abandoned', 'reserved') then raise exception 'p_status is used, abandoned or reserved'; end if;
+  update public.bridge_numbers set status = p_status, ref = coalesce(p_ref, ref), changed_at = now()
+   where series = lower(p_series) and num = p_num;
+  return case when found then public.bridge__num_label(lower(p_series), p_num) || ' ' || p_status else 'No such number reserved' end;
+end $$;
+
+create or replace function public.bridge_numbers_for(p_series text default null)
+returns table(series text, number text, title text, build text, ref text, status text, reserved_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select n.series, public.bridge__num_label(n.series, n.num), n.title, n.build, n.ref, n.status, n.reserved_at
+    from public.bridge_numbers n where p_series is null or n.series = lower(p_series)
+   order by n.series, n.num desc;
+$$;
+
+-- Where the registry starts (29 Nov 2026). STB decision 0082 is used on main; the three drafts that also took 0082 are
+-- renumbered 0083-0085 (claim b405f15b); this design is 0086. Other builds' series are added by Alf.
+insert into public.bridge_number_series (series, label, owner, prefix, pad, floor) values
+  ('stb-decision', 'STB decision record (stb-runs docs/decisions)', 'stan', '', 4, 82),
+  ('stb-lesson',   'STB lesson (stb-runs docs/lessons.md)',          'stan', 'L-', 3, 18)
+on conflict (series) do nothing;
+insert into public.bridge_numbers (series, num, title, build, ref, status) values
+  ('stb-decision', 83, 'Stan as a product (was 0082)',               'stan', 'stb-runs PR #2', 'reserved'),
+  ('stb-decision', 84, 'Stan''s official look (was 0082)',           'stan', 'stb-runs PR #3', 'reserved'),
+  ('stb-decision', 85, 'Lisa''s Claude on the bridge (was 0082)',    'stan', 'stb-runs PR #4', 'reserved'),
+  ('stb-decision', 86, 'Alf runs point: number registry and dispatch','stan', 'thread Let Alf run point on builds', 'reserved'),
+  ('stb-lesson',   19, 'Three drafts took decision 0082',            'stan', 'thread Let Alf run point on builds', 'reserved')
+on conflict (series, num) do nothing;
+
+-- 2. Dispatch. Alf hands an approved, in-plan job straight to a build's own lane in the bridge queue. Each build has a
+--    lane (stan, ollie, simon) that only its own runner or session claims. The risk tier decides whether it may start:
+--      1 = plan, check or report (read-only, a written plan, a draft doc)
+--      2 = build or tweak in the plan, on a branch, ending in a draft pull request (nothing merged, live or spent)
+--      3 = iffy: waits for Mike's Allow, with a FOR MIKE note to Alf; unanswered in 7 days means no (cancelled)
+--    The database raises a job to tier 3 by itself when its words touch money, live records, secrets, sign-ins,
+--    sending, deleting, merging or going live, whatever tier Alf gave it.
+alter table public.bridge_jobs add column if not exists build         text;
+alter table public.bridge_jobs add column if not exists tier          smallint;
+alter table public.bridge_jobs add column if not exists dispatched_by text;
+alter table public.bridge_jobs add column if not exists plan_ref      text;
+alter table public.bridge_jobs add column if not exists title         text;
+alter table public.bridge_jobs add column if not exists numbers       jsonb not null default '[]'::jsonb;
+alter table public.bridge_jobs drop constraint if exists bridge_jobs_runs_on_check;
+alter table public.bridge_jobs add constraint bridge_jobs_runs_on_check check (runs_on in ('laptop', 'cloud', 'stan', 'ollie', 'simon'));
+alter table public.bridge_jobs drop constraint if exists bridge_jobs_tier_check;
+alter table public.bridge_jobs add constraint bridge_jobs_tier_check check (tier is null or tier between 1 and 3);
+
+create or replace function public.bridge__risk_tier(p_text text)
+returns smallint language sql immutable as $$
+  select case when lower(p_text) ~ ('(\$|nz\$|\mpay|\mpaid|\mspend|\mcost|subscri|\mplan upgrade|\mbilling|\minvoice|credit'
+      || '|\mdelete|\mdrop |\mtruncate|\mwipe|\mremove (all|every)|live (record|data|database|function|schedule)|\mproduction'
+      || '|\mmerge|\mdeploy|go(es)? live|make it live|\mpublish|\mrelease'
+      || '|secret|password|\mapi key|\mtoken|\mrotat|\mcredential|sign[- ]?in|log[- ]?in|oauth|permission|\mgrant|\mdns'
+      || '|send (an? )?(email|text|sms|message)|\memail (the|a) |\mtext (the|a) |customer (detail|address|data|record)|door code|\mdisable|switch off|turn off|\mpause)')
+         then 3::smallint else 1::smallint end;
+$$;
+
+create or replace function public.bridge_dispatch(p_build text, p_title text, p_request text, p_tier int, p_plan_ref text,
+  p_numbers text[] default '{}', p_dispatched_by text default 'Alf', p_max_minutes int default 45)
+returns text language plpgsql security definer set search_path = public as $$
+declare b text := lower(trim(p_build)); t smallint; j public.bridge_jobs; nums jsonb := '[]'::jsonb; s text; lbl text; why text;
+begin
+  if b not in ('stan', 'ollie', 'simon') then raise exception 'Unknown build %: stan, ollie or simon', p_build; end if;
+  if coalesce(trim(p_plan_ref), '') = '' then
+    raise exception 'Every dispatch names the plan item it comes from (a decision note id, decision number or Mike''s message). Not in the plan means it goes to Mike first.';
+  end if;
+  if p_tier is null or p_tier not between 1 and 3 then raise exception 'p_tier is 1 (plan/check), 2 (in-plan build to a draft PR) or 3 (iffy: Mike)'; end if;
+  t := greatest(p_tier, public.bridge__risk_tier(p_title || ' ' || p_request));
+  if t > p_tier then why := 'raised to tier 3 by its wording'; end if;
+  insert into public.bridge_jobs (job_type, target, request, requested_by, source, status, max_minutes, max_turns, runs_on,
+                                  build, tier, dispatched_by, plan_ref, title)
+  values ('claude', 'build:' || b, p_request, coalesce(p_dispatched_by, 'Alf'), 'chat',
+          case when t = 3 then 'awaiting_allow' else 'queued' end, least(greatest(coalesce(p_max_minutes, 45), 1), 240), 80,
+          b, b, t, coalesce(p_dispatched_by, 'Alf'), trim(p_plan_ref), left(trim(p_title), 200))
+  returning * into j;
+  foreach s in array coalesce(p_numbers, '{}') loop
+    lbl := public.bridge_reserve_number(s, b, p_title, j.code);
+    nums := nums || jsonb_build_object('series', lower(s), 'number', lbl);
+  end loop;
+  update public.bridge_jobs set numbers = nums where id = j.id;
+  insert into public.bridge_job_log (job_id, actor, event, detail)
+  values (j.id, lower(coalesce(p_dispatched_by, 'alf')), 'dispatched',
+          'to ' || b || ', tier ' || t || coalesce(' (' || why || ')', '') || ', plan ' || trim(p_plan_ref)
+          || case when nums <> '[]'::jsonb then ', numbers ' || (select string_agg(x->>'number', ', ') from jsonb_array_elements(nums) x) else '' end);
+  perform public.bridge_note('status', array['alf', b, 'dispatch'],
+    case when t = 3 then 'FOR MIKE: Alf wants ' || initcap(b) || ' to do "' || left(p_title, 200) || '" (job ' || j.code
+                         || ', plan ' || left(trim(p_plan_ref), 80) || '). It is tier 3' || coalesce(', ' || why, '')
+                         || ', so it waits for Mike''s Allow. Unanswered in 7 days means no.'
+         else 'DISPATCH ' || j.code || ' to ' || initcap(b) || ' (tier ' || t || ', plan ' || left(trim(p_plan_ref), 80) || '): '
+              || left(p_title, 200) || '. Pick up with select * from bridge_inbox(''' || b || ''').' end,
+    'chat', coalesce(p_dispatched_by, 'Alf'), j.code, null, case when t = 3 then 7 else 3 end);
+  return j.code || case when t = 3 then ' (tier 3: waits for Mike)' else ' (queued for ' || b || ', tier ' || t || ')' end
+         || case when nums <> '[]'::jsonb then ', numbers ' || (select string_agg(x->>'number', ', ') from jsonb_array_elements(nums) x) else '' end;
+end $$;
+
+-- What is waiting for a build. Every build session reads this at the start, after bridge_notes_for.
+create or replace function public.bridge_inbox(p_build text)
+returns table(code text, status text, tier smallint, title text, request text, plan_ref text, numbers jsonb,
+              dispatched_by text, created_at timestamptz, held_reason text)
+language sql stable security definer set search_path = public as $$
+  select code, status, tier, title, request, plan_ref, numbers, dispatched_by, created_at, held_reason
+    from public.bridge_jobs where runs_on = lower(p_build) and status in ('awaiting_allow', 'queued', 'running', 'paused')
+   order by created_at;
+$$;
+
+-- A build's runner (its GitHub job, or a session) takes the next job in its own lane: one at a time per build, inside
+-- the shared daily caps and the kill switch. Tier 3 jobs only reach the queue through Mike's Allow.
+create or replace function public.bridge_claim_build(p_build text, p_runner text default 'session')
+returns setof public.bridge_jobs language plpgsql security definer set search_path = public as $$
+declare b text := lower(p_build); j public.bridge_jobs; c public.bridge_control; t record;
+begin
+  with gone as (
+    update public.bridge_jobs set status = 'cancelled', finished_at = now(), held_reason = 'No answer from Mike in 7 days, so no.'
+     where runs_on = b and status = 'awaiting_allow' and created_at < now() - interval '7 days' returning id)
+  insert into public.bridge_job_log (job_id, actor, event, detail) select id, 'database', 'cancelled', 'unanswered for 7 days' from gone;
+  with stale as (
+    update public.bridge_jobs set status = 'timed_out', finished_at = now(), held_reason = 'No result within ' || max_minutes || ' minutes'
+     where runs_on = b and status = 'running' and started_at < now() - make_interval(mins => max_minutes + 5) returning id)
+  insert into public.bridge_job_log (job_id, actor, event, detail) select id, 'database', 'timed_out', 'build runner did not report back' from stale;
+  select * into c from public.bridge_control where id = 1;
+  if c.paused then return; end if;
+  if exists (select 1 from public.bridge_jobs where status = 'running' and runs_on = b) then return; end if;
+  select * into j from public.bridge_jobs where status = 'queued' and runs_on = b order by created_at for update skip locked limit 1;
+  if not found then return; end if;
+  if j.tier = 3 and j.allowed_at is null then return; end if;
+  select * into t from public.bridge__today();
+  if t.jobs >= c.max_jobs_per_day or t.minutes + j.max_minutes > c.max_minutes_per_day then return; end if;
+  update public.bridge_jobs set status = 'running', started_at = now(), finished_at = null, device = b || ':' || left(coalesce(p_runner, 'session'), 40)
+   where id = j.id returning * into j;
+  insert into public.bridge_job_log (job_id, actor, event, detail) values (j.id, b, 'claimed', p_runner);
+  return next j;
+end $$;
+
+create or replace function public.bridge_build_should_stop(p_job uuid)
+returns text language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  select status into s from public.bridge_jobs where id = p_job and build is not null;
+  if s is null then return 'missing'; end if;
+  if s = 'cancelled' then return 'cancelled'; end if;
+  if (select paused from public.bridge_control where id = 1) then return 'paused'; end if;
+  return '';
+end $$;
+
+-- Finish: done (with the branch or draft PR), held (needs Mike or Alf, say why) or failed. The result becomes a note
+-- tagged alf + the build by itself.
+create or replace function public.bridge_build_finish(p_job uuid, p_status text, p_summary text default null,
+  p_held_reason text default null, p_branch text default null, p_commit_sha text default null, p_result jsonb default null)
+returns boolean language plpgsql security definer set search_path = public as $$
+declare s text;
+begin
+  if p_status not in ('done', 'held', 'failed') then return false; end if;
+  update public.bridge_jobs
+     set status = case when status = 'cancelled' then 'cancelled' else p_status end, finished_at = now(),
+         summary = left(p_summary, 4000), held_reason = left(p_held_reason, 2000), result = p_result,
+         branch = coalesce(p_branch, branch), commit_sha = coalesce(p_commit_sha, commit_sha)
+   where id = p_job and build is not null and status in ('running', 'cancelled')
+  returning status into s;
+  if not found then return false; end if;
+  insert into public.bridge_job_log (job_id, actor, event, detail)
+  values (p_job, (select build from public.bridge_jobs where id = p_job), s, left(coalesce(p_held_reason, p_summary), 500));
+  return true;
+end $$;
+
+-- Results as notes: laptop jobs under their folder, cloud jobs under 'cloud', build jobs to Alf and the build.
+create or replace function public.bridge__job_note() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare n uuid; src text := case when new.build is not null then 'code' when new.runs_on = 'cloud' then 'schedule' else 'laptop' end;
+begin
+  if new.status in ('done', 'held', 'failed', 'paused') and new.status is distinct from old.status
+     and new.job_type = 'claude' and coalesce(new.summary, new.held_reason) is not null then
+    insert into public.bridge_notes (kind, topics, body, source, stated_by, ref, expires_at)
+    values ('result',
+            case when new.build is not null then array['alf', new.build, 'dispatch']
+                 when new.runs_on = 'cloud' then array['bridge', 'cloud', lower(replace(coalesce(new.target, 'cloud'), 'cloud:', ''))]
+                 else array['bridge', lower(coalesce(new.target, 'laptop'))] end,
+            left(case when new.build is not null then initcap(new.build) || ' to Alf, job ' || new.code || ' ' else '' end
+                 || new.status || ': ' || coalesce(new.summary, new.held_reason), 1000),
+            src, coalesce(new.build, new.runs_on), new.code, now() + interval '14 days')
+    returning id into n;
+    update public.bridge_notes set retired_at = now(), retired_why = 'superseded by ' || n
+     where ref = new.code and source in ('laptop', 'schedule', 'code') and kind = 'result' and id <> n and retired_at is null;
+  end if;
+  return new;
+end $$;
+
+-- What Alf did, for Mike to look back on: every dispatch, its tier, plan item, numbers, outcome and who allowed it.
+create or replace function public.bridge_dispatch_audit(p_days int default 14)
+returns table(code text, build text, tier smallint, title text, plan_ref text, numbers text, status text,
+              dispatched_at timestamptz, allowed_by_mike boolean, finished_at timestamptz, outcome text)
+language sql stable security definer set search_path = public as $$
+  select j.code, j.build, j.tier, j.title, j.plan_ref,
+         (select string_agg(x->>'number', ', ') from jsonb_array_elements(j.numbers) x), j.status, j.created_at,
+         exists (select 1 from public.bridge_job_log l where l.job_id = j.id and l.event = 'allowed'),
+         j.finished_at, left(coalesce(j.summary, j.held_reason), 300)
+    from public.bridge_jobs j where j.build is not null and j.created_at > now() - make_interval(days => greatest(p_days, 1))
+   order by j.created_at desc;
+$$;
+
+-- Server only (lesson L-015).
+revoke all on function public.bridge__num_label(text,int), public.bridge_number_series_add(text,text,text,int,text,int),
+  public.bridge_reserve_number(text,text,text,text,int), public.bridge_number_mark(text,int,text,text),
+  public.bridge_numbers_for(text), public.bridge__risk_tier(text),
+  public.bridge_dispatch(text,text,text,int,text,text[],text,int), public.bridge_inbox(text),
+  public.bridge_claim_build(text,text), public.bridge_build_should_stop(uuid),
+  public.bridge_build_finish(uuid,text,text,text,text,text,jsonb), public.bridge_dispatch_audit(int) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') and exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke execute on function public.bridge__num_label(text,int), public.bridge_number_series_add(text,text,text,int,text,int),
+      public.bridge_reserve_number(text,text,text,text,int), public.bridge_number_mark(text,int,text,text),
+      public.bridge_numbers_for(text), public.bridge__risk_tier(text),
+      public.bridge_dispatch(text,text,text,int,text,text[],text,int), public.bridge_inbox(text),
+      public.bridge_claim_build(text,text), public.bridge_build_should_stop(uuid),
+      public.bridge_build_finish(uuid,text,text,text,text,text,jsonb), public.bridge_dispatch_audit(int),
+      public.bridge__job_note() from anon, authenticated;
+  end if;
+end $$;
