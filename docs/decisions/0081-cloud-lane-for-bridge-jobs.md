@@ -1,7 +1,7 @@
 # 0081. STB work runs in the cloud by default; the laptop bridge is for laptop-only work
 
 - **Date:** 2026-11-28
-- **Status:** Accepted (built and live 28 Nov 2026)
+- **Status:** Accepted (built and live 28 Nov 2026); the runner (point 5) superseded by [0087](0087-cloud-lane-on-github-actions.md) on 29 Nov 2026
 - **Stated by:** Mike, 28 Nov 2026: "Is there a way to bridge via google drive, so that my laptop doesn't need to be on?", then "Re cloud safe jobs, yes please." His *Laptop Bridge* project then reviewed every job and set bridge decision **B012** ("cloud by default"), and Mike agreed this record should follow it, and then: "I'm keen to merge and build the cloud lane", "maybe less frequent checks, but able to be triggered by an event or on demand".
 
 ## Context

@@ -1,0 +1,108 @@
+// The bridge's cloud lane, run by GitHub Actions (decision 0087). Used only by .github/workflows/cloud-lane.yml.
+//   node tools/cloud-lane.mjs next          claim the next job (cloud lane, then Stan's lane); writes the job to $JOB_FILE
+//   node tools/cloud-lane.mjs should-stop   prints "stop" if the job was cancelled or the kill switch is on
+//   node tools/cloud-lane.mjs finish        record how it ended, with the bridge's own finish function
+// Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Claude never gets them. The logs are public, so this prints only
+// job codes, lanes and statuses: never the request, the summary or anything Claude wrote.
+
+import fs from 'node:fs';
+
+/** Nothing runs while the paper runs are on, 1 am to 8 am NZ (as voice builds, 0065). Not imported from
+ *  build-queue.mjs: that file runs its own command when loaded. */
+export const nzHour = (now = new Date()) => Number(new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', hourCycle: 'h23' }).format(now));
+export const quietNow = (now = new Date()) => { const h = nzHour(now); return h >= 1 && h < 8; };
+
+const URL_ = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''); const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
+const out = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); console.log(`${k}=${v}`); };
+const rest = (path, init = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(init.headers || {}) } });
+const rpc = async (fn, args = {}) => { const r = await rest(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) }); if (!r.ok) throw new Error(`${fn}: ${r.status}`); return r.json(); };
+const read = (f) => { try { return f ? fs.readFileSync(f, 'utf8').trim() : ''; } catch { return ''; } };
+
+/** The lanes this runner serves, in the order it looks at them. */
+export const LANES = ['cloud', 'stan'];
+
+/**
+ * What the runner does with a job. `mode` is how it runs: ping (no Claude), repo (in stb-runs, ending in a draft pull
+ * request), web (reading the web only), or hold (finish it held at once, with `why`).
+ */
+export function classify(job) {
+  if (!job) return { mode: 'none' };
+  if (job.job_type === 'ping') return { mode: 'ping' };
+  if (job.runs_on === 'stan') return { mode: 'repo' };
+  if (job.runs_on !== 'cloud') return { mode: 'hold', why: `This runner serves the cloud and Stan lanes, not "${job.runs_on}".` };
+  switch (job.target) {
+    case 'cloud:stb-runs': return { mode: 'repo' };
+    case 'cloud:web': return { mode: 'web' };
+    case 'cloud:planbench': return { mode: 'hold', why: 'The GitHub runner can only reach stb-runs. Do planbench jobs in a Claude chat session.' };
+    case 'cloud:google': return { mode: 'hold', why: 'Google Drive, Docs, Sheets and Calendar need Mike’s connectors, which the GitHub runner doesn’t have. Do it in a Claude chat session.' };
+    default: return { mode: 'hold', why: `Unknown cloud target "${job.target}".` };
+  }
+}
+/** Only pings run without a Claude key; anything else stays queued (not claimed) until the key is in the repository. */
+export const needsClaude = (job) => !!job && job.job_type !== 'ping';
+
+/** How a job ended. Returns the status for the bridge's finish function, and the summary or the reason it was held. */
+export function outcome({ mode, presetWhy, holdText, claude, built, checks, summary, branch, pr, lane }) {
+  if (mode === 'ping') return { status: 'done', summary: 'Pong from the cloud lane on GitHub Actions.' };
+  if (mode === 'hold') return { status: 'held', held: presetWhy || 'Held by the runner.' };
+  if (claude === 'stopped') return { status: 'paused', held: 'Stopped: the job was cancelled or the bridge was paused.' };   // a cancelled job stays cancelled in the bridge
+  if (holdText) return { status: 'held', held: holdText.slice(0, 2000), summary: summary || null };
+  if (claude === 'timeout') return { status: lane === 'cloud' ? 'timed_out' : 'failed', held: 'Ran out of time before finishing.' + (branch ? ` Work so far is on ${branch}.` : '') };
+  if (claude !== 'success') return { status: 'failed', held: 'Claude did not finish (it stopped with an error).' };
+  const where = [pr && `Draft pull request: ${pr}`, !pr && branch && `Branch: ${branch}`].filter(Boolean).join(' ');
+  if (mode === 'repo' && built && checks !== 'success') return { status: 'held', held: 'The checks failed, so this needs a look before anything else.' + (where ? ' ' + where : ''), summary: summary || null };
+  return { status: 'done', summary: ((summary || 'Done.').slice(0, 3400) + (where ? `\n\n${where}` : '')) };
+}
+
+/** The finish call for a job's lane: the cloud lane and the build lanes each have their own (0081, 0086). */
+export function finishCall(lane, id, o, branch, sha) {
+  const args = { p_job: id, p_status: o.status, p_summary: o.summary || null, p_held_reason: o.held || null, p_branch: branch || null, p_commit_sha: sha || null };
+  if (lane === 'cloud') return { fn: 'bridge_cloud_finish', args };
+  const status = ['done', 'held', 'failed'].includes(o.status) ? o.status : 'failed';   // the build lanes take only these three
+  return { fn: 'bridge_build_finish', args: { ...args, p_status: status } };
+}
+
+const cmd = process.argv[2];
+if (cmd === 'next') {
+  if (!URL_ || !KEY) { console.log('No Supabase details here, so nothing to do.'); out('has', 'false'); process.exit(0); }
+  if (quietNow() && process.env.FORCE !== 'true') { console.log('The runs are on (1 am to 8 am NZ). Jobs wait until 8 am.'); out('has', 'false'); process.exit(0); }
+  const hasKey = process.env.HAS_AGENT_KEY === 'true';
+  for (const lane of LANES) {
+    const waiting = await (await rest(`bridge_jobs?select=id,code,job_type,target,runs_on&status=eq.queued&runs_on=eq.${lane}&order=created_at.asc&limit=1`)).json();
+    const next = Array.isArray(waiting) ? waiting[0] : null;
+    if (!next) { console.log(`${lane}: nothing waiting.`); continue; }
+    if (needsClaude(next) && classify(next).mode !== 'hold' && !hasKey) { console.log(`${lane}: job ${next.code} waits: no Claude key in this repository's secrets yet.`); continue; }
+    const got = lane === 'cloud' ? await rpc('bridge_claim_cloud') : await rpc('bridge_claim_build', { p_build: lane, p_runner: 'github' });
+    const job = Array.isArray(got) ? got[0] : null;
+    if (!job) { console.log(`${lane}: nothing claimed (paused, a job already running, or today's limit reached).`); continue; }
+    let c = classify(job);
+    if (needsClaude(job) && c.mode !== 'hold' && !hasKey) c = { mode: 'hold', why: 'No Claude key in the repository yet.' };
+    if (process.env.JOB_FILE) fs.writeFileSync(process.env.JOB_FILE, `# Bridge job ${job.code}\n\n- Lane: ${lane}\n- Target: ${job.target}\n${job.title ? `- Title: ${job.title}\n` : ''}${job.plan_ref ? `- Plan item: ${job.plan_ref}\n` : ''}${job.tier ? `- Tier: ${job.tier}\n` : ''}${(job.numbers || []).length ? `- Numbers reserved for it: ${job.numbers.map((n) => n.number).join(', ')}\n` : ''}- Requested by: ${job.requested_by || 'Mike'}\n\n## The request\n\n${job.request || ''}\n`);
+    if (c.why && process.env.HOLD_FILE) fs.writeFileSync(process.env.HOLD_FILE, c.why);
+    out('has', 'true'); out('id', job.id); out('code', job.code); out('lane', lane); out('mode', c.mode);
+    out('minutes', Math.max(1, Math.min(240, job.max_minutes || 45))); out('turns', Math.max(5, Math.min(300, job.max_turns || 80)));
+    process.exit(0);
+  }
+  out('has', 'false');
+} else if (cmd === 'should-stop') {
+  const id = process.env.JOB_ID; if (!id || !URL_ || !KEY) process.exit(0);
+  try {
+    const s = await rpc(process.env.LANE === 'cloud' ? 'bridge_cloud_should_stop' : 'bridge_build_should_stop', { p_job: id });
+    if (s) console.log('stop');
+  } catch { /* can't reach the bridge: carry on, the time limit still holds */ }
+} else if (cmd === 'finish') {
+  const id = process.env.JOB_ID; if (!id || !URL_ || !KEY) process.exit(0);
+  let summary = '';
+  try { summary = String(JSON.parse(read(process.env.CLAUDE_OUT) || '{}').result || ''); } catch { summary = ''; }
+  summary = read(process.env.SUMMARY_FILE) || summary;
+  const holdFromNext = process.env.MODE === 'hold' ? read(process.env.HOLD_FILE) : '';
+  const o = outcome({
+    mode: process.env.MODE, presetWhy: holdFromNext, holdText: process.env.MODE === 'hold' ? '' : read(process.env.HOLD_FILE),
+    claude: process.env.CLAUDE_RESULT, built: process.env.BUILT === 'true', checks: process.env.CHECKS,
+    summary, branch: process.env.BRANCH, pr: process.env.PR_URL, lane: process.env.LANE,
+  });
+  const { fn, args } = finishCall(process.env.LANE, id, o, process.env.BRANCH, process.env.COMMIT_SHA);
+  let ok = false; try { ok = await rpc(fn, args); } catch (e) { console.log(`Couldn't record it: ${e.message}`); }
+  console.log(`Job ${process.env.CODE || id}: ${args.p_status}${ok ? '' : ' (not recorded)'}`);
+  if (!ok) process.exit(1);
+}

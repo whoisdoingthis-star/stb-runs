@@ -1,0 +1,133 @@
+# The bridge's cloud lane, on GitHub (decision 0087; the lane itself is decision 0081, Stan's lane decision 0086).
+# Each run: claim one job with a plain call to the bridge (no AI, so nothing to refuse it), let Claude do it with a
+# narrow set of tools and no database key, then record the result with the bridge's own finish function.
+# The repository is public, so its logs are too: nothing here prints the job, Claude's output or a secret.
+# Nothing runs between 1 am and 8 am New Zealand time, when the paper runs are on.
+name: Bridge cloud lane
+on:
+  schedule:
+    - cron: '41 * * * *'
+  workflow_dispatch:
+    inputs:
+      force:
+        description: 'Run now even during the quiet hours (1 am to 8 am NZ)'
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: bridge-cloud-lane
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 260
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      JOB_FILE: bridge-job/job.md
+      HOLD_FILE: bridge-job/hold.md
+      SUMMARY_FILE: bridge-job/summary.md
+      CLAUDE_OUT: bridge-job/claude.json
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Take the next job
+        id: next
+        run: mkdir -p bridge-job && node tools/cloud-lane.mjs next
+        env:
+          HAS_AGENT_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          FORCE: ${{ inputs.force }}
+
+      - name: Get ready
+        if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
+        run: |
+          git config user.name "Stan's cloud lane"
+          git config user.email "noreply@anthropic.com"
+          if [ "${{ steps.next.outputs.mode }}" = repo ]; then
+            npm install --no-audit --no-fund --silent
+            git checkout -b "bridge/${{ steps.next.outputs.code }}"
+          fi
+
+      # Claude gets the job, the repository and these tools only: no database key, no push, no Google, no mail.
+      # A watcher checks the bridge every minute and stops Claude if the job is cancelled or the bridge is paused.
+      - name: Do the job
+        id: claude
+        if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
+        run: |
+          if [ "${{ steps.next.outputs.mode }}" = repo ]; then
+            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(npm run check),Bash(npm run check:push),Bash(npm test),Bash(node test/*),Bash(node tools/check-docs.mjs*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
+            mode="--permission-mode acceptEdits"
+          else
+            tools="Read,Glob,Grep,Write,WebFetch,WebSearch"
+            mode=""
+          fi
+          timeout "${{ steps.next.outputs.minutes }}m" npx -y @anthropic-ai/claude-code \
+            -p "Read tools/cloud-lane/runner.md and do exactly what it says. The job is in $JOB_FILE." \
+            --max-turns "${{ steps.next.outputs.turns }}" $mode --allowedTools "$tools" --output-format json \
+            > "$CLAUDE_OUT" 2> bridge-job/claude.err &
+          pid=$!
+          result=""
+          while kill -0 "$pid" 2>/dev/null; do
+            sleep 60
+            if [ "$(node tools/cloud-lane.mjs should-stop)" = stop ]; then kill "$pid" 2>/dev/null; result=stopped; break; fi
+          done
+          code=0; wait "$pid" || code=$?
+          if [ -z "$result" ]; then
+            if [ "$code" = 0 ]; then result=success; elif [ "$code" = 124 ]; then result=timeout; else result=failed; fi
+          fi
+          echo "Claude: $result"
+          echo "result=$result" >> "$GITHUB_OUTPUT"
+          if [ "$(git rev-list --count origin/main..HEAD)" -gt 0 ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          LANE: ${{ steps.next.outputs.lane }}
+          JOB_ID: ${{ steps.next.outputs.id }}
+
+      # The checks are run here, not taken on Claude's word.
+      - name: Check it
+        id: checks
+        if: steps.claude.outputs.built == 'true'
+        continue-on-error: true
+        run: |
+          git stash --include-untracked --quiet || true
+          npm run check
+          node tools/check-docs.mjs --diff origin/main HEAD
+
+      # Work is never merged or pushed to main: it goes on its own branch, as a draft pull request for Mike.
+      - name: Keep it on a branch, as a draft pull request
+        id: branch
+        if: always() && steps.claude.outputs.built == 'true'
+        run: |
+          b="bridge/${{ steps.next.outputs.code }}"
+          git push origin "HEAD:refs/heads/$b"
+          echo "name=$b" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          printf 'Bridge job %s, done by the cloud lane on GitHub (decision 0087). Checks: %s.\n\nThe summary is in the bridge note for this job. Draft: Mike merges.\n' \
+            "${{ steps.next.outputs.code }}" "${{ steps.checks.outcome }}" > bridge-job/pr.md
+          url=$(gh pr create --draft --base main --head "$b" --title "Bridge job ${{ steps.next.outputs.code }}: $(git log -1 --format=%s)" --body-file bridge-job/pr.md) || true
+          echo "pr=$url" >> "$GITHUB_OUTPUT"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - name: Record how it went
+        if: always() && steps.next.outputs.has == 'true'
+        run: node tools/cloud-lane.mjs finish
+        env:
+          JOB_ID: ${{ steps.next.outputs.id }}
+          CODE: ${{ steps.next.outputs.code }}
+          LANE: ${{ steps.next.outputs.lane }}
+          MODE: ${{ steps.next.outputs.mode }}
+          CLAUDE_RESULT: ${{ steps.claude.outputs.result }}
+          BUILT: ${{ steps.claude.outputs.built }}
+          CHECKS: ${{ steps.checks.outcome }}
+          BRANCH: ${{ steps.branch.outputs.name }}
+          COMMIT_SHA: ${{ steps.branch.outputs.sha }}
+          PR_URL: ${{ steps.branch.outputs.pr }}
