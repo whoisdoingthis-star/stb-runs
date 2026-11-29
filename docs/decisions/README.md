@@ -88,6 +88,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0082 | [A brand-new address goes with its own street](0082-new-start-with-its-street.md) | 2026-11-30 | Accepted |
 | 0086 | [Alf runs point: one number registry, and jobs Alf hands straight to a build](0086-alf-runs-point.md) | 2026-11-29 | Accepted |
 | 0087 | [The bridge's cloud lane runs on GitHub Actions, and picks up Alf's jobs for Stan](0087-cloud-lane-on-github-actions.md) | 2026-11-29 | Accepted |
+| 0088 | [Ollie's lane runs on the same GitHub runner; Simon's waits for a repository](0088-ollie-lane-on-the-cloud-runner.md) | 2026-11-29 | Proposed |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.
