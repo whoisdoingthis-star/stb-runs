@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-11-29-stan-look', date: '2026-11-29', for: ['all'], title: 'Stan has a new look',
+    what: 'Stan is now a round yellow robot with “Stan” on his belly, the map-pin antenna and cyan eyes. He’s the same Stan everywhere: on the Runs page, the cards, the Assistant button, the opening and the home-screen icon.',
+    why: 'Mike chose one official look for each of the family’s helpers, so Stan matches the others.',
+    say: "I've got a new look! I'm round and yellow now, with my name on my belly. Same Stan, same jobs. If your home screen still shows my old face, it'll catch up, or remove the app and add it again." },
   { id: '2026-11-28-size-watch', date: '2026-11-28', for: ['dispatcher'], title: 'Stan watches how full the app is',
     what: 'The app’s free plan holds 500 MB of data and 1 GB of photos. If either gets to 70%, a red banner shows at the top of Dispatch saying how full it is and what to do. Every photo is also copied to Google Drive each night.',
     why: 'So we find out months before anything fills up, not the morning it does.',

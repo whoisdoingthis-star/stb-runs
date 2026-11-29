@@ -5,7 +5,7 @@
 //
 // The rules are in step(): pure, no screen, tested (test/stangame.mjs). openStanGame() draws them.
 
-import { stanHead, STAN_DEFS } from './stan.js';
+import { stanHead, STAN_DEFS, VIEW_HEAD } from './stan.js';
 
 // ---------- the rules ----------
 export const W = 360; export const H = 200; export const GROUND = 162; // the street, in game units
@@ -106,7 +106,7 @@ export function leaderboard(rows, limit = 8) {
 export const scoreRow = (g) => ({ score: Math.round(g.score), streets: g.street - 1, delivered: g.delivered, best_streak: g.best, ended: g.over || 'quit' });
 
 // ---------- the screen ----------
-const SPRITE = (extra) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="14 -22 172 196" width="172" height="196">${STAN_DEFS}<style>.st-mouth,${extra}{display:none}</style>${stanHead('none')}</svg>`)}`;
+const SPRITE = (extra) => `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${VIEW_HEAD}" width="172" height="162">${STAN_DEFS}<style>.st-mouth,${extra}{display:none}</style>${stanHead('stan')}</svg>`)}`;
 const img = (src) => { const i = new Image(); i.src = src; return i; };
 
 /**
@@ -164,7 +164,7 @@ export function openStanGame({ store, me, sound = () => {}, onClose = () => {} }
     const sy = GROUND - STAN_H - g.y; const swing = g.y > 0 ? 0.5 : Math.sin(g.t * 16) * 0.6;
     for (const [lx, s] of [[STAN_X + 12, swing], [STAN_X + 24, -swing]]) { x.save(); x.translate(lx, sy + 33); x.rotate(s); x.fillStyle = '#26282c'; rr(-3.5, 0, 7, 14, 3.5); x.fillStyle = '#22e6f2'; rr(-3.5, 10, 7, 4, 2); x.restore(); }
     const sp = flash > 0 ? sprites.oops : g.y > 0 ? sprites.up : sprites.run;
-    if (sp.complete && sp.naturalWidth) x.drawImage(sp, STAN_X - 4, sy - 10, 44, 50); else { x.fillStyle = '#ffc400'; rr(STAN_X, sy, STAN_W, 36, 12); }
+    if (sp.complete && sp.naturalWidth) x.drawImage(sp, STAN_X - 5, sy - 6, 46, 43); else { x.fillStyle = '#ffc400'; rr(STAN_X, sy, STAN_W, 36, 12); }
     if (flash > 0 && Math.floor(flash * 16) % 2) { x.fillStyle = 'rgba(239,68,68,.25)'; x.fillRect(0, 0, W, H); }
     // battery meter and what Stan just said
     x.fillStyle = '#111827'; rr(W - 62, 8, 52, 12, 3); x.fillStyle = g.battery > 0.3 ? '#22c55e' : '#ef4444'; rr(W - 60, 10, 48 * g.battery, 8, 2); x.fillStyle = '#111827'; x.fillRect(W - 10, 11, 2, 6);

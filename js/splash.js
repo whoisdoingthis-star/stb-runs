@@ -6,7 +6,7 @@
 //    (app.js decides when; not while a run is on screen).
 //  - Sound (a soft note per beat) is OFF unless switched on in Settings: runs start around 5am.
 //    Phones only allow sound after a touch, so on a cold open it may stay silent anyway.
-// See docs/decisions/0033-brand.md (and 0016 for the first opening).
+// See docs/decisions/0033-brand.md (and 0016 for the first opening); his look since 29 Nov 2026 is decision 0082.
 import { stanFigure, STAN_DEFS } from './stan.js';
 
 const DAY_KEY = 'stb-splash-day';
@@ -60,7 +60,7 @@ const SATCHEL = `<g class="sp-bag"><path d="M10 138q-8 6-6 16" fill="none" strok
 const SVG = `<svg viewBox="0 0 380 300" role="img" aria-label="Send The Boy">${STAN_DEFS}
   <ellipse class="sp-glow" cx="190" cy="262" rx="86" ry="7" fill="#22e6f2"/>
   <g class="sp-burst" stroke="#ffc400" stroke-width="6" stroke-linecap="round"><path d="M92 74l-24-12"/><path d="M84 116l-28 2"/><path d="M300 60l22-16"/><path d="M312 104l28-4"/><path d="M262 22l8-24"/></g>
-  <g class="sp-run"><g class="sp-fig"><g transform="translate(110 62) scale(.8)">${stanFigure('stb')}${SATCHEL}</g></g></g>
+  <g class="sp-run"><g class="sp-fig"><g transform="translate(110 62) scale(.8)"><g transform="translate(-23 -26) scale(.564)">${stanFigure('stan')}</g>${SATCHEL}</g></g></g>
   <text class="sp-word" x="190" y="296" text-anchor="middle" font-family="system-ui, sans-serif" font-weight="900" font-style="italic" font-size="34" fill="#ffc400">Stan-tastic!</text>
 </svg>`;
 
@@ -95,13 +95,13 @@ export function playSplash({ sound = false, onCheer } = {}) {
   a(fig, [{ transform: 'translateY(0)' }, { transform: 'translateY(-9px)' }, { transform: 'translateY(0)' }], { duration: STEP_MS, iterations: STEPS.length, delay: STEPS[0] - STEP_MS / 2, easing: 'ease-in-out' });
   el.querySelectorAll('.st-leg').forEach((leg, i) => { leg.style.transformBox = 'fill-box'; leg.style.transformOrigin = '50% 6%';
     a(leg, [{ transform: `rotate(${i ? -24 : 24}deg)` }, { transform: `rotate(${i ? 24 : -24}deg)` }], { duration: STEP_MS, iterations: STOP_AT / STEP_MS, direction: 'alternate', easing: 'ease-in-out' }).finished.then(() => { leg.style.transform = 'none'; }, () => {}); });
-  const armR = q('.st-armR'); armR.style.transformOrigin = '166px 130px'; armR.parentNode.append(armR);   // in front of his head, so the raised fist shows
+  const armR = q('.st-armR'); armR.style.transformOrigin = '331px 260px'; armR.parentNode.append(armR);   // in front of his head, so the raised fist shows
   a(armR, [{ transform: 'rotate(26deg)' }, { transform: 'rotate(-10deg)' }], { duration: STEP_MS, iterations: STOP_AT / STEP_MS, direction: 'alternate', easing: 'ease-in-out' });
   const bag = q('.sp-bag'); bag.style.transformOrigin = '10px 136px';
   a(bag, [{ transform: 'rotate(-10deg)' }, { transform: 'rotate(12deg)' }], { duration: STEP_MS, iterations: STOP_AT / STEP_MS, direction: 'alternate', easing: 'ease-in-out' });
   // the jump: up and down once, fist in the air, happy eyes, sparks, and the word
   a(fig, [{ transform: 'translateY(0)' }, { transform: 'translateY(-52px)', offset: .42, easing: 'ease-in' }, { transform: 'translateY(0)' }], { duration: 560, delay: JUMP_AT, easing: 'ease-out', composite: 'add' });
-  a(armR, [{ transform: 'translate(0px, 0px) rotate(8deg) scale(1)' }, { transform: 'translate(10px, -46px) rotate(-56deg) scale(1.4)' }], { duration: 200, delay: JUMP_AT - 40, easing: O });
+  a(armR, [{ transform: 'rotate(8deg)' }, { transform: 'rotate(-115deg)' }], { duration: 200, delay: JUMP_AT - 40, easing: O });   // up as in his celebrating pose
   show('.st-eye-l', 0, JUMP_AT); show('.st-eye-open', 0, JUMP_AT); show('.st-eye-happy', JUMP_AT);
   const burst = q('.sp-burst'); burst.style.transformBox = 'fill-box'; burst.style.transformOrigin = 'center';
   a(burst, [{ opacity: 0, transform: 'scale(.6)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 220, delay: JUMP_AT + 120, easing: O });
