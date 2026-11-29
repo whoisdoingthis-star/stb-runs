@@ -1,76 +1,75 @@
-// Stan: STB's little robot. Mike's own design (14 Nov 2026): docs/decisions/0033-brand.md (earlier looks: 0032, 0021)
+// Stan: STB's little robot. His official look (Mike approved, 29 Nov 2026): docs/decisions/0084-stans-official-look.md
+// (earlier looks: 0033, 0032, 0021). Drawn from the Fellowship asset suite's SVGs (assets/stan/), not redrawn.
 // He is the face of help and good news, never something you need in order to understand a screen:
 // he always comes with words, keeps still for "reduce motion", and Settings -> Stan turns him off.
 //
-//   stan({ pose, size, head, label })  an element; pose = idle | talk | wave | hop | point
-//   stanState(el, state)               voice lights on his screen: route (blue) | point (amber) | wait (grey)
+//   stan({ pose, size, head, label })  an element; pose = idle | talk | wave | hop | point | bored
+//   stanState(el, state)               voice lights on his grille: route (blue) | point (amber) | wait (grey)
 //   stanOn()                           the family's Settings switch (on unless turned off)
 
-const INK = '#17130a'; const CY = '#22e6f2'; const EDGE = '#c77700'; const LIMB_EDGE = '#5a5e66';
-const FONT = 'font-family="system-ui, sans-serif" font-weight="900" font-style="italic"';
+// The suite's colours (assets/stan/svg/*.svg).
+const Y = '#ffc400'; const INK = '#252525'; const LIMB = '#34383b'; const LIMB_EDGE = '#202124'; const CY = '#49f3ff'; const SCREEN = '#171c20';
+const FONT = 'font-family="Arial, system-ui, sans-serif" font-weight="900" font-style="italic"';
 
-// Shared paints. Every Stan on the page carries the same ones, so it doesn't matter which copy the browser uses.
-const DEFS = `<defs>
-  <radialGradient id="stn-y" cx=".35" cy=".22" r=".95"><stop offset="0" stop-color="#ffe680"/><stop offset=".42" stop-color="#ffc400"/><stop offset="1" stop-color="#ec9300"/></radialGradient>
-  <linearGradient id="stn-k" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#565a61"/><stop offset=".5" stop-color="#2a2c31"/><stop offset="1" stop-color="#141518"/></linearGradient>
-  <linearGradient id="stn-b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2c2e33"/><stop offset="1" stop-color="#0c0d0f"/></linearGradient>
-  <filter id="stn-g" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="2.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
-  <clipPath id="stn-egg"><path d="M100 30c52 0 76 30 76 72c0 44-30 66-76 66s-76-22-76-66c0-42 24-72 76-72z"/></clipPath>
-</defs>`;
-
-const EGG = 'M100 30c52 0 76 30 76 72c0 44-30 66-76 66s-76-22-76-66c0-42 24-72 76-72z';
-// What's written on his black band: his own name in the app, the business name on the logo and the opening.
-const BAND = {
-  none: '',
-  stan: `<g class="st-name" transform="rotate(-4 100 144)"><text x="100" y="150" text-anchor="middle" ${FONT} font-size="23" fill="#ffc400">Stan</text><path d="M78 157q22-5 44-2" fill="none" stroke="#ffc400" stroke-width="2.6" stroke-linecap="round"/></g>`,
-  stb: `<g class="st-name" transform="rotate(-4 100 144)"><text x="100" y="147" text-anchor="middle" ${FONT} font-size="19"><tspan fill="#fff">Send </tspan><tspan fill="#ffc400">The Boy</tspan></text><path d="M64 155q38-7 74-5" fill="none" stroke="#ffc400" stroke-width="3" stroke-linecap="round"/></g>`,
-};
-const arc = (x, cls = '') => `<path ${cls ? `class="${cls}" ` : ''}d="M${x - 11} 89q11-15 22 0" fill="none" stroke-width="5" stroke-linecap="round"/>`;
-
-/**
- * The head is most of him (Mike's design, decision 0033): a rounded yellow head with a black lower band,
- * a dark screen for a face, cyan eyes, and the map-pin antenna. `band`: none | stan | stb.
- * Eyes: both open; .st-eye-wink and .st-eye-happy are drawn too and shown by CSS or by the opening animation.
- */
-export const stanHead = (band = 'none') => `
-  <line x1="100" y1="34" x2="100" y2="20" stroke="#8a8f98" stroke-width="3" stroke-linecap="round"/>
-  <g class="st-pin"><path d="M100 22C90 10 87 4 87-1A13 13 0 1 1 113-1C113 4 110 10 100 22Z" fill="url(#stn-y)" stroke="${EDGE}" stroke-width="1.5"/><circle cx="100" cy="-1" r="5" fill="${INK}"/>
-    <g class="st-spark" stroke="#ffc400" stroke-width="3.5" stroke-linecap="round"><path d="M78-10l-9-6"/><path d="M80 6l-11 2"/><path d="M122-10l9-6"/><path d="M120 6l11 2"/></g></g>
-  <g clip-path="url(#stn-egg)"><rect x="20" y="26" width="160" height="150" fill="url(#stn-y)"/><path d="M20 123q80-16 160 0v60h-160z" fill="url(#stn-b)"/></g>
-  <path d="${EGG}" fill="none" stroke="${EDGE}" stroke-width="2"/>
-  <path d="M56 46q44-14 88 0" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width="5" stroke-linecap="round"/>
-  <rect x="48" y="56" width="104" height="60" rx="24" fill="#07181c" stroke="#d98f00" stroke-width="2.5"/>
-  <g class="st-eyes" fill="${CY}" stroke="${CY}" filter="url(#stn-g)">
-    <rect class="st-eye-l" x="70" y="70" width="17" height="27" rx="8.5" stroke="none"/>
-    <rect class="st-eye-open" x="113" y="70" width="17" height="27" rx="8.5" stroke="none"/>
-    ${arc(121.5, 'st-eye-wink')}<g class="st-eye-happy">${arc(78.5)}${arc(121.5)}</g></g>
-  <g class="st-mouth">${[0, 1, 2, 3, 4].map((i) => `<rect x="${86 + i * 6}" y="${[105, 103, 102, 103, 105][i]}" width="3.5" height="${[5, 9, 11, 9, 5][i]}" rx="1.75"/>`).join('')}</g>
-  ${BAND[band] || ''}`;
+// No shared paints any more: the official look is flat colour. Kept so older callers still work.
+const DEFS = '';
 export const STAN_DEFS = DEFS;
 
-const TIP = (d) => `<path d="${d}" fill="${CY}" filter="url(#stn-g)"/>`;
-// Arms are drawn pointing right from the shoulder, then turned into place, so the glowing tip stays on the end.
-const ARM = (side) => {
-  const [sx, sy, rot, len] = side === 'L' ? [34, 132, 148, 30] : [166, 130, -34, 40];
-  return `<g class="st-arm${side}"><g transform="translate(${sx} ${sy}) rotate(${rot})"><rect x="-8" y="-12" width="${len + 8}" height="24" rx="12" fill="url(#stn-k)" stroke="${LIMB_EDGE}" stroke-width="1"/>${TIP(`M${len - 14}-12h2a12 12 0 0 1 0 24h-2a13 13 0 0 0 0-24z`)}</g></g>`;
+// What's written on his belly: his own name (the official look), the business name, or nothing.
+const BAND = {
+  none: '',
+  stan: `<g class="st-name"><text x="218" y="331" text-anchor="middle" ${FONT} font-size="55" fill="${Y}">Stan</text><path d="M163 344l109-10" stroke="${Y}" stroke-width="8" stroke-linecap="round"/></g>`,
+  stb: `<g class="st-name"><text x="218" y="327" text-anchor="middle" ${FONT} font-size="31"><tspan fill="#fff">Send </tspan><tspan fill="${Y}">The Boy</tspan></text><path d="M140 342l150-10" stroke="${Y}" stroke-width="7" stroke-linecap="round"/></g>`,
 };
-const LEG = (x, r) => `<g class="st-leg"><g transform="rotate(${r} ${x + 14} 160)"><rect x="${x}" y="150" width="28" height="64" rx="14" fill="url(#stn-k)" stroke="${LIMB_EDGE}" stroke-width="1"/>${TIP(`M${x} 198q14 6 28 0v2a14 14 0 0 1-28 0z`)}</g></g>`;
+const ARC = (x) => `M${x} 187q20-34 40 0`;
 
-const BODY = `
-  <ellipse class="st-floor" cx="100" cy="234" rx="56" ry="6" fill="${CY}" opacity=".3"/>
-  <g class="st-bob">${LEG(60, 9)}${LEG(106, 2)}${ARM('L')}${ARM('R')}
-    ${stanHead('stan')}</g>`;
-const HEAD = stanHead('none');
-/** All of Stan as SVG markup (legs, arms, head), for the opening. `band`: none | stan | stb. Legs are .st-leg, arms .st-armL / .st-armR. */
-export const stanFigure = (band = 'stb') => `${LEG(60, 9)}${LEG(106, 2)}${ARM('L')}${ARM('R')}${stanHead(band)}`;
+/**
+ * His round body is also his head (the official look): yellow ball, dark belly with his name, a dark screen face
+ * with cyan eyes, a three-line grille, and the map-pin antenna. `band`: none | stan | stb.
+ * Eyes: both open; .st-eye-wink and .st-eye-happy are drawn too and shown by CSS or by the opening animation.
+ * The grille lights (.st-mouth) show while he talks or guides.
+ */
+export const stanHead = (band = 'stan') => `
+  <ellipse cx="218" cy="245" rx="139" ry="135" fill="${Y}" stroke="${INK}" stroke-width="7"/>
+  <path d="M103 286Q218 244 333 286Q341 373 218 380Q95 373 103 286Z" fill="${LIMB}" stroke="${INK}" stroke-width="5"/>
+  <rect x="194" y="103" width="48" height="20" rx="8" fill="${LIMB}"/>
+  <g class="st-pin"><path d="M218 108C203 88 179 66 179 42a39 39 0 1 1 78 0c0 24-24 46-39 66Z M218 24a17 17 0 1 0 0 34a17 17 0 1 0 0-34Z" fill="${Y}" fill-rule="evenodd" stroke="${INK}" stroke-width="6"/></g>
+  <rect x="121" y="138" width="194" height="86" rx="35" fill="${SCREEN}" stroke="${INK}" stroke-width="5"/>
+  <g class="st-eyes" fill="${CY}" stroke="${CY}" stroke-width="12" stroke-linecap="round">
+    <rect class="st-eye-l" x="166" y="157" width="24" height="48" rx="12" stroke="none"/>
+    <rect class="st-eye-open" x="246" y="157" width="24" height="48" rx="12" stroke="none"/>
+    <path class="st-eye-wink" d="${ARC(238)}" fill="none"/>
+    <path class="st-eye-happy" d="${ARC(158)} ${ARC(238)}" fill="none"/></g>
+  <path d="M207 239v16m12-16v16m12-16v16" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
+  <g class="st-mouth">${[204, 216, 228].map((x) => `<rect x="${x}" y="237" width="6" height="20" rx="3"/>`).join('')}</g>
+  ${BAND[band] || ''}`;
+
+// Arms and legs as the suite draws them: each turned about its shoulder or hip, glowing cyan at the end.
+const ARM = (side, rot) => {
+  const x = side === 'L' ? 105 : 331;
+  return `<g class="st-arm${side}"><g transform="translate(${x} 260) rotate(${rot})"><rect x="-25" y="-15" width="50" height="100" rx="25" fill="${LIMB}" stroke="${LIMB_EDGE}" stroke-width="5"/><path d="M-23 25h46" stroke="${Y}" stroke-width="5"/><ellipse cy="70" rx="22" ry="16" fill="${CY}"/></g></g>`;
+};
+const LEG = (x, r) => `<g class="st-leg"><g transform="translate(${x} 350) rotate(${r})"><rect x="-30" width="60" height="75" rx="23" fill="${LIMB}" stroke="${LIMB_EDGE}" stroke-width="5"/><path d="M-28 35h56" stroke="${Y}" stroke-width="5"/><ellipse cy="62" rx="25" ry="12" fill="${CY}"/></g></g>`;
+// Arm angles per pose, from the suite's states: idle = neutral, wave = greeting, point = pointing, hop = celebrating, bored = sleepy.
+const ARMS = { idle: [30, -30], talk: [30, -30], wave: [30, -145], point: [30, -95], hop: [145, -145], bored: [20, -20] };
+const LIMBS = (pose = 'idle') => { const [l, r] = ARMS[pose] || ARMS.idle; return `${LEG(160, 10)}${LEG(275, -10)}${ARM('L', l)}${ARM('R', r)}`; };
+
+const BODY = (pose) => `
+  <ellipse class="st-floor" cx="218" cy="430" rx="120" ry="9" fill="${CY}" opacity=".3"/>
+  <g class="st-bob">${LIMBS(pose)}${stanHead('stan')}</g>`;
+const HEAD = stanHead('stan');
+/** All of Stan as SVG markup (legs, arms, body), in the suite's own units (436 x 450). Legs are .st-leg, arms .st-armL / .st-armR. */
+export const stanFigure = (band = 'stan', pose = 'idle') => `${LIMBS(pose)}${stanHead(band)}`;
+// The parts of the drawing each element shows (viewBox): all of him, or the top of him for the small head.
+export const VIEW_FULL = '30 0 376 440'; export const VIEW_HEAD = '75 0 286 270';
 
 /** The logo: Stan beside the name (decision 0033). `ink`: colour of "Send" (white on dark, near-black on light). */
 export function stbLogo({ height = 64, ink = 'currentColor', outline = false, label = 'Send The Boy' } = {}) {
   const el = document.createElement('span');
   el.className = 'stb-logo'; el.style.height = `${height}px`; el.setAttribute('role', 'img'); el.setAttribute('aria-label', label);
   el.innerHTML = `<svg viewBox="0 -24 560 204" focusable="false" style="height:100%;width:auto;overflow:visible">${DEFS}
-    <g class="st-logo-stan">${stanHead('stan')}</g>
-    <g transform="rotate(-4 380 90)"><text x="208" y="74" ${FONT} font-size="76" fill="${ink}">Send</text><text x="208" y="146" ${FONT} font-size="76" fill="#ffc400"${outline ? ` stroke="${EDGE}" stroke-width="1.2"` : ''}>The Boy</text>
+    <g class="st-logo-stan" transform="translate(-14 -28) scale(.52)">${stanHead('stan')}</g>
+    <g transform="rotate(-4 380 90)"><text x="208" y="74" ${FONT} font-size="76" fill="${ink}">Send</text><text x="208" y="146" ${FONT} font-size="76" fill="#ffc400"${outline ? ` stroke="#c77700" stroke-width="1.2"` : ''}>The Boy</text>
       <path d="M210 176q170-20 330-10" fill="none" stroke="#ffc400" stroke-width="9" stroke-linecap="round"/></g></svg>`;
   return el;
 }
@@ -85,8 +84,8 @@ export function stan({ pose = 'idle', size = 48, head = false, label = '' } = {}
   el.style.setProperty('--stan', `${size}px`);
   if (label) { el.setAttribute('role', 'img'); el.setAttribute('aria-label', label); } else el.setAttribute('aria-hidden', 'true');
   el.innerHTML = head
-    ? `<svg viewBox="12 -22 176 196" focusable="false">${DEFS}${HEAD}</svg>`
-    : `<svg viewBox="0 -44 200 288" focusable="false">${DEFS}${BODY}</svg>`;
+    ? `<svg viewBox="${VIEW_HEAD}" focusable="false">${DEFS}${HEAD}</svg>`
+    : `<svg viewBox="${VIEW_FULL}" focusable="false">${DEFS}${BODY(pose)}</svg>`;
   return el;
 }
 

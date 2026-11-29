@@ -1,0 +1,72 @@
+{
+  "version": "1.0-test",
+  "states": {
+    "neutral": {
+      "3d": "3d/neutral.png",
+      "webp": "3d/neutral.webp",
+      "svg": "svg/neutral.svg"
+    },
+    "greeting": {
+      "3d": "3d/greeting.png",
+      "webp": "3d/greeting.webp",
+      "svg": "svg/greeting.svg"
+    },
+    "happy": {
+      "3d": "3d/happy.png",
+      "webp": "3d/happy.webp",
+      "svg": "svg/happy.svg"
+    },
+    "thinking": {
+      "3d": "3d/thinking.png",
+      "webp": "3d/thinking.webp",
+      "svg": "svg/thinking.svg"
+    },
+    "working": {
+      "3d": "3d/working.png",
+      "webp": "3d/working.webp",
+      "svg": "svg/working.svg"
+    },
+    "pointing": {
+      "3d": "3d/pointing.png",
+      "webp": "3d/pointing.webp",
+      "svg": "svg/pointing.svg"
+    },
+    "celebrating": {
+      "3d": "3d/celebrating.png",
+      "webp": "3d/celebrating.webp",
+      "svg": "svg/celebrating.svg"
+    },
+    "sleepy": {
+      "3d": "3d/sleepy.png",
+      "webp": "3d/sleepy.webp",
+      "svg": "svg/sleepy.svg"
+    },
+    "concerned": {
+      "3d": "3d/concerned.png",
+      "webp": "3d/concerned.webp",
+      "svg": "svg/concerned.svg"
+    },
+    "approval": {
+      "3d": "3d/approval.png",
+      "webp": "3d/approval.webp",
+      "svg": "svg/approval.svg"
+    },
+    "side": {
+      "3d": "3d/side.png",
+      "webp": "3d/side.webp",
+      "svg": "svg/side.svg"
+    },
+    "rear": {
+      "3d": "3d/rear.png",
+      "webp": "3d/rear.webp",
+      "svg": "svg/rear.svg"
+    }
+  },
+  "aliases": {
+    "idle": "neutral",
+    "paused": "sleepy",
+    "error": "concerned",
+    "awaiting-approval": "approval",
+    "success": "celebrating"
+  }
+}

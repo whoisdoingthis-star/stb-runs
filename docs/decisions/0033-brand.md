@@ -1,7 +1,7 @@
 # 0033. Stan is the face of Send The Boy: icon, opening and logo
 
 - **Date:** 2026-11-14
-- **Status:** Accepted (replaces the drawing in [0032](0032-stan-new-look.md), the opening in [0016](0016-opening-animation.md) and the yellow "STB Together" badge)
+- **Status:** Accepted (replaces the drawing in [0032](0032-stan-new-look.md), the opening in [0016](0016-opening-animation.md) and the yellow "STB Together" badge). His drawing and the home-screen icon superseded by [0084](0084-stans-official-look.md) on 29 Nov 2026
 
 ## Context
 The family had started calling the app "Stan". Mike (14 Nov 2026) supplied his own brand ideas as animations: Stan's head as the app icon, with "Send The Boy" on a black band across the lower half, winking, spinning and cheering; and Stan beside the name as a logo. He reviewed a sheet of options and chose: the **rounder head** (option B), **keep "Stan" signed on him**, and left the "Together" tagline to us.
