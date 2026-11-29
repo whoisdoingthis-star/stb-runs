@@ -37,7 +37,7 @@ Voice builds ([0065](0065-voice-builds.md)) already run Claude from GitHub Actio
 - `tools/cloud-lane.mjs` (claim, should-stop, finish) and `test/cloudlane.mjs` (pings, which jobs run where, holds, how each ending is recorded, which finish function each lane uses).
 - `.github/workflows/cloud-lane.yml`, `tools/cloud-lane/runner.md`, `docs/runbook.md`.
 - No database change.
-- Tested end to end on live with a harmless ping (the job, its log and the result note are in the bridge).
+- Tested end to end on live from this branch (29 Nov, a temporary trigger, since removed): ping 18A6B0 was claimed and recorded done ("Pong from the cloud lane on GitHub Actions.") within a second; a `cloud:google` test job, 2D3A5C, was claimed and held with its reason, and its result note appeared under `cloud`. The public log showed only codes, lanes and statuses. A first run found the script loading `build-queue.mjs`, which ran the voice builds' own command; fixed before the test. **Not proven yet:** a job that runs Claude, since the repository has no Claude key.
 
 ## Consequences
 - The cloud lane works again, without the laptop and without a chat session, and Alf's jobs for Stan are picked up within the hour.

@@ -5,8 +5,6 @@
 # Nothing runs between 1 am and 8 am New Zealand time, when the paper runs are on.
 name: Bridge cloud lane
 on:
-  push:   # TEMPORARY, for the first end-to-end test from this branch; removed in the next commit
-    branches: [claude/project-thread-mjh20b]
   schedule:
     - cron: '41 * * * *'
   workflow_dispatch:
@@ -45,7 +43,7 @@ jobs:
         run: mkdir -p bridge-job && node tools/cloud-lane.mjs next
         env:
           HAS_AGENT_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
-          FORCE: ${{ inputs.force || github.event_name == 'push' }}
+          FORCE: ${{ inputs.force }}
 
       - name: Get ready
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
