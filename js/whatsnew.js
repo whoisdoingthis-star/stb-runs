@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-11-30-new-start-street', date: '2026-11-30', for: ['driver'], title: 'New starts go with their street',
+    what: 'A brand-new address on the sheet now shows next to the nearest house on its own street, not after whatever came before it on the sheet. If it still looks wrong, drag it once and Stan remembers.',
+    why: '7 Masefield Street turned up after 59 Sale Street on Run 6.',
+    say: "When a brand new address turns up on the sheet, I now put it with its own street, next to the nearest house number. If it still looks wrong, drag it once and I'll remember." },
   { id: '2026-11-28-size-watch', date: '2026-11-28', for: ['dispatcher'], title: 'Stan watches how full the app is',
     what: 'The app’s free plan holds 500 MB of data and 1 GB of photos. If either gets to 70%, a red banner shows at the top of Dispatch saying how full it is and what to do. Every photo is also copied to Google Drive each night.',
     why: 'So we find out months before anything fills up, not the morning it does.',

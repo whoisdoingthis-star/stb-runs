@@ -4,8 +4,8 @@
 // tomorrow's sheet for the same route is opened, addresses are shown in this
 // order. An address the list doesn't know goes where the usual order has it
 // (someone's own order made while the address was off the sheet: 26 Marine
-// Parade, 23 Nov 2026, lesson L-013); one that is new to both stays next to
-// the address it follows on the sheet.
+// Parade, 23 Nov 2026, lesson L-013); one that is new to both goes with its own
+// street (by house number), or next to the address it follows on the sheet.
 
 /** Lines in custom order. `lines` must be in sheet order and carry address_key. `usual` = the usual order's keys, if `keys` is someone's own. */
 export function applySequence(lines, keys, usual = null) {
@@ -22,11 +22,18 @@ export function applySequence(lines, keys, usual = null) {
     }
   }
   let anchor = -1;
+  let anchorKey = null;
   const sortKeys = lines.map((l, i) => {
     const p = pos.get(l.address_key);
-    if (p !== undefined) { anchor = p; return [p, 0, i]; }
+    if (p !== undefined) { anchor = p; anchorKey = l.address_key; return [p, 0, i]; }
     if (viaUsual.has(l.address_key)) return [viaUsual.get(l.address_key), 1, i]; // its place in the usual order
-    return [anchor, 2, i]; // unknown to both: right after the previous known sheet address
+    // Unknown to both (a new start): after the previous known sheet address if that is on its street; else beside
+    // the nearest house on its own street in this order (7 Masefield Street, 30 Nov 2026, lesson L-018); else after
+    // the previous known sheet address.
+    const st = streetOf(l.address_key);
+    if (st && anchorKey && streetOf(anchorKey) === st) return [anchor, 2, i];
+    const own = byStreet(l.address_key, keys, pos);
+    return own != null ? [own, 2, i] : [anchor, 2, i];
   });
   return lines
     .map((l, i) => [sortKeys[i], l])
@@ -92,13 +99,18 @@ function placeFor(k, i, usual, known, keys, pos) {
   const st = streetOf(k); const before = p >= 0 ? known[p] : -1;
   if (st && p >= 0 && streetOf(usual[p]) === st) return before;
   if (st && n < usual.length && streetOf(usual[n]) === st) return known[n] - 0.5;
+  const own = byStreet(k, keys, pos);
+  return own != null ? own : before;
+}
+
+/** Beside the house on k's street (in this order) with the nearest number, keeping the block's direction; null if none. */
+function byStreet(k, keys, pos) {
+  const st = streetOf(k);
   const mine = st ? keys.filter((x) => streetOf(x) === st && houseOf(x) != null) : [];
   const h = houseOf(k);
-  if (mine.length && h != null) {
-    const anchor = mine.reduce((a, b) => (Math.abs(houseOf(b) - h) < Math.abs(houseOf(a) - h) ? b : a));
-    const rising = houseOf(mine[mine.length - 1]) >= houseOf(mine[0]);
-    const after = rising ? h > houseOf(anchor) : h < houseOf(anchor);
-    return pos.get(anchor) + (after ? 0 : -0.5);
-  }
-  return before;
+  if (!mine.length || h == null) return null;
+  const anchor = mine.reduce((a, b) => (Math.abs(houseOf(b) - h) < Math.abs(houseOf(a) - h) ? b : a));
+  const rising = houseOf(mine[mine.length - 1]) >= houseOf(mine[0]);
+  const after = rising ? h > houseOf(anchor) : h < houseOf(anchor);
+  return pos.get(anchor) + (after ? 0 : -0.5);
 }
