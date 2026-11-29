@@ -6,7 +6,11 @@
 // job codes, lanes and statuses: never the request, the summary or anything Claude wrote.
 
 import fs from 'node:fs';
-import { quietNow } from './build-queue.mjs';
+
+/** Nothing runs while the paper runs are on, 1 am to 8 am NZ (as voice builds, 0065). Not imported from
+ *  build-queue.mjs: that file runs its own command when loaded. */
+export const nzHour = (now = new Date()) => Number(new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', hourCycle: 'h23' }).format(now));
+export const quietNow = (now = new Date()) => { const h = nzHour(now); return h >= 1 && h < 8; };
 
 const URL_ = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''); const KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
 const out = (k, v) => { if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, `${k}=${v}\n`); console.log(`${k}=${v}`); };

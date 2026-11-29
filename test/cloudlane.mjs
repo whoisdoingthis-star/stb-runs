@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { classify, needsClaude, outcome, finishCall } from '../tools/cloud-lane.mjs';
+import { classify, needsClaude, outcome, finishCall, quietNow } from '../tools/cloud-lane.mjs';
 let failed = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
 t('a ping needs no Claude and is answered straight away', () => {
@@ -38,5 +38,10 @@ t('each lane finishes with its own bridge function, and the build lanes only get
   assert.equal(finishCall('cloud', 'j', { status: 'timed_out' }).args.p_status, 'timed_out');
   const b = finishCall('stan', 'j', { status: 'paused', held: 'x' });
   assert.equal(b.fn, 'bridge_build_finish'); assert.equal(b.args.p_status, 'failed');
+});
+t('the lane sleeps while the runs are on, 1 am to 8 am NZ, summer or winter', () => {
+  assert.equal(quietNow(new Date('2026-11-29T18:41:00Z')), true);    // 7:41 am NZDT
+  assert.equal(quietNow(new Date('2026-11-29T19:41:00Z')), false);   // 8:41 am NZDT
+  assert.equal(quietNow(new Date('2026-07-01T14:30:00Z')), true);    // 2:30 am NZST
 });
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
