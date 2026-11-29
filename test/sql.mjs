@@ -412,6 +412,41 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('photos: not without its secret', (await one(`select photo_copied('gdrive-backup', 'nope', '[]'::jsonb) n`)).n === -1);
   const use = (await db.query(`select * from stb_usage()`)).rows;
   check('size watch: database and photo storage against the free plan’s limits, with the Drive count', use.length === 2 && use.find((u) => u.what === 'database').limit_bytes == 524288000 && use[0].photos_in_drive === 1);
+  // ---- Lisa's Claude on the bridge (decision 0082) ----
+  const lk = 'lisa-connector-key-lisa-connector-key-1';
+  await db.exec(`create or replace function extensions.crypt(p text, h text) returns text language sql as $$ select case when p in ('s', 'gdrive-secret-gdrive-secret-gdrive-secret-1', 'lisa-connector-key-lisa-connector-key-1') then h else 'no' end $$;`);
+  await db.exec(`delete from bridge_notes`);
+  await db.query(`select bridge_note('decision', array['alf','ollie'], 'Ollie keeps the family guide look as it is', 'chat')`);
+  await db.query(`select bridge_note('fact', array['lisa'], 'Lisa leads the Ollie design workshop', 'chat')`);
+  await db.query(`select bridge_note('result', array['alf','stan'], 'Stan runs report with RouteSmart detail', 'chat', 'Stan')`);
+  await db.query(`select bridge_note('status', array['alf','simon','ollie'], 'Simon mail sync for the inboxes', 'chat', 'Simon')`);
+  await db.query(`select bridge_note('fact', array['cars'], 'Watching electric cars', 'chat')`);
+  check('lisa: before her key is enrolled, nothing can be read (0082)', (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows.length === 0);
+  check('lisa: enrolling without an open window is refused', (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === false);
+  await db.query(`select bridge_guest_open_enrolment('lisa', 30)`);
+  check('lisa: a short key is refused', (await one(`select bridge_guest_enrol('lisa', 'short') ok`)).ok === false);
+  check('lisa: the connector enrols its key once inside the window, and the window closes', (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === true && (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === false);
+  const lr = (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows;
+  check('lisa: she reads notes under lisa, alf and ollie', lr.length === 2 && lr.some((r) => /family guide/.test(r.body)) && lr.some((r) => /workshop/.test(r.body)));
+  check('lisa: notes that also carry Stan or Simon topics are kept apart, and other topics are not hers', !lr.some((r) => /RouteSmart|mail sync|cars/.test(r.body)));
+  check('lisa: she can narrow to one of her topics', (await db.query(`select * from bridge_lisa_notes($1, array['lisa'])`, [lk])).rows.length === 1);
+  check('lisa: asking for a topic that isn’t hers doesn’t widen what she reads', !(await db.query(`select * from bridge_lisa_notes($1, array['stan','cars'])`, [lk])).rows.some((r) => /RouteSmart|cars/.test(r.body)));
+  check('lisa: a wrong key reads nothing', (await db.query(`select * from bridge_lisa_notes('wrong-key-wrong-key-wrong-key-wrong-1')`)).rows.length === 0);
+  const ln = (await one(`select bridge_lisa_note($1, 'Ollie', 'Please make the hub buttons bigger for Mum', 'status', 'workshop') id`, [lk])).id;
+  const lrow = await one(`select topics, stated_by, kind, ref from bridge_notes where id = $1`, [ln]);
+  check('lisa: her note is always tagged lisa plus her topic, and stated by Lisa', lrow.topics.slice().sort().join() === 'lisa,ollie' && lrow.stated_by === 'Lisa' && lrow.kind === 'status' && lrow.ref === 'workshop');
+  const refused = async (q, args) => { try { await db.query(q, args); return false; } catch { return true; } };
+  check('lisa: she can’t post with a wrong key', await refused(`select bridge_lisa_note('wrong-key-wrong-key-wrong-key-wrong-1', 'ollie', 'hello there')`));
+  check('lisa: she can’t post a decision', await refused(`select bridge_lisa_note($1, 'ollie', 'We are doing this now', 'decision')`, [lk]));
+  check('lisa: she can’t post into Stan, Simon or mail topics, or as a claim', await refused(`select bridge_lisa_note($1, 'stan', 'hello there')`, [lk]) && await refused(`select bridge_lisa_note($1, 'simon', 'hello there')`, [lk]) && await refused(`select bridge_lisa_note($1, 'claim', 'hello there')`, [lk]));
+  check('lisa: a topic must be one word', await refused(`select bridge_lisa_note($1, 'two words', 'hello there')`, [lk]));
+  await db.exec(`reset role`);
+  const priv = async (fn) => (await one(`select has_function_privilege('authenticated', $1, 'execute') p`, [fn])).p;
+  check('lisa: family logins can’t call her tools or open enrolment (L-015)', !(await priv('public.bridge_lisa_notes(text,text[],int)')) && !(await priv('public.bridge_lisa_note(text,text,text,text,text)')) && !(await priv('public.bridge_guest_open_enrolment(text,int)')) && !(await priv('public.bridge_guest_enrol(text,text)')));
+  await db.exec(`set role authenticated`);
+  check('lisa: family logins see no rows in the key table', (await one(`select count(*)::int n from bridge_guests`)).n === 0);
+  await db.exec(`reset role`);
+  await db.exec(`update bridge_guests set secret_hash = '!', enrol_open_until = null, last_used = null`);
   await db.exec(`delete from bridge_notes; delete from bridge_jobs; delete from bridge_job_log; delete from bridge_devices; update bridge_control set max_jobs_per_day = 20, max_minutes_per_day = 300; set role authenticated;`);
 }
 
