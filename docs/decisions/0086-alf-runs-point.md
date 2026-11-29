@@ -1,7 +1,7 @@
 # 0086. Alf runs point: one number registry, and jobs Alf hands straight to a build
 
 - **Date:** 2026-11-29
-- **Status:** Proposed (built on a branch and tested; nothing live until Mike says yes)
+- **Status:** Accepted (Mike said yes 29 Nov 2026; applied live the same day as migration `bridge_registry_dispatch_0086`)
 - **Stated by:** Mike, 29 Nov 2026, in the Stan Build project chat: "This is a key responsibility for Alf, ensuring all builds and updates are run through him to catch build sequence decision numbers are unique. Can you start working on creating some automation between builds so that Alf can start picking this up directly and running point on each build without me needing to be the carrier? As long as its in the plan, he can do some low risk planning, builds, and tweaks directly with Ollie, Stan and Simon. Anything iffy bring to me please."
 
 ## Context
@@ -40,7 +40,7 @@ The cloud lane ([0081](0081-cloud-lane-for-bridge-jobs.md)) was meant to run han
 1. `sql/schema.sql`: tables `bridge_number_series` and `bridge_numbers`; functions `bridge_number_series_add`, `bridge_reserve_number`, `bridge_number_mark`, `bridge_numbers_for`; `bridge_jobs` gets `build`, `tier`, `dispatched_by`, `plan_ref`, `title` and `numbers`, and lanes `stan`, `ollie`, `simon`; functions `bridge_dispatch`, `bridge_inbox`, `bridge_claim_build`, `bridge_build_should_stop`, `bridge_build_finish`, `bridge_dispatch_audit`; build results become notes to Alf. All server only (lesson L-015).
 2. `tools/check-docs.mjs`: two decision records may not share a number.
 3. `test/sql.mjs`: numbers never clash, jump past unreserved ones and are never re-issued; dispatch needs a plan item; jobs stay in their build's lane, one at a time; risky wording becomes tier 3 and waits for Mike; unanswered means no; the kill switch stops every lane; results reach Alf; the audit lists it all.
-4. **Not yet applied to the live database.** That is a change to live bridge functions, so it waits for Mike's yes. It would go in as migration `bridge_registry_dispatch_0086`, then the privileges are checked as in L-015.
+4. **Applied live on 29 Nov 2026** after Mike's yes, as migration `bridge_registry_dispatch_0086`. Straight after, none of the new functions could be called with the public key or by app users (checked as in L-015), and a dispatch, claim, finish and a tier 3 job were run on live inside a transaction that was rolled back.
 
 ## Consequences
 - Decision and lesson numbers come from one place; a clash fails the checks before it can merge.
