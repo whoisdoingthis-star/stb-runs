@@ -1,4 +1,5 @@
-# The bridge's cloud lane, on GitHub (decision 0087; the lane itself is decision 0081, Stan's lane decision 0086).
+# The bridge's cloud lane, on GitHub (decision 0087; the lane itself is decision 0081, Stan's lane decision 0086,
+# Ollie's lane decision 0088: her jobs are done in the ollie repository, checked out beside this one).
 # Each run: claim one job with a plain call to the bridge (no AI, so nothing to refuse it), let Claude do it with a
 # narrow set of tools and no database key, then record the result with the bridge's own finish function.
 # The repository is public, so its logs are too: nothing here prints the job, Claude's output or a secret.
@@ -26,10 +27,10 @@ jobs:
     env:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-      JOB_FILE: bridge-job/job.md
-      HOLD_FILE: bridge-job/hold.md
-      SUMMARY_FILE: bridge-job/summary.md
-      CLAUDE_OUT: bridge-job/claude.json
+      JOB_FILE: ${{ github.workspace }}/bridge-job/job.md
+      HOLD_FILE: ${{ github.workspace }}/bridge-job/hold.md
+      SUMMARY_FILE: ${{ github.workspace }}/bridge-job/summary.md
+      CLAUDE_OUT: ${{ github.workspace }}/bridge-job/claude.json
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,15 +44,29 @@ jobs:
         run: mkdir -p bridge-job && node tools/cloud-lane.mjs next
         env:
           HAS_AGENT_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
+          HAS_OLLIE_REPO: ${{ secrets.OLLIE_REPO_TOKEN != '' }}
           FORCE: ${{ inputs.force }}
+
+      # Ollie's jobs (0088): her private repository, with a token that reaches that repository only.
+      - name: Fetch the lane's own repository
+        if: steps.next.outputs.mode == 'repo' && steps.next.outputs.repo != ''
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ steps.next.outputs.repo }}
+          token: ${{ secrets.OLLIE_REPO_TOKEN }}
+          path: ${{ steps.next.outputs.dir }}
+          fetch-depth: 0
+          persist-credentials: false   # Claude can read files: the token must not sit in .git/config
 
       - name: Get ready
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
+        working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          git config user.name "Stan's cloud lane"
+          git config user.name "${{ steps.next.outputs.lane == 'ollie' && 'Ollie''s cloud lane' || 'Stan''s cloud lane' }}"
           git config user.email "noreply@anthropic.com"
+          cp "$GITHUB_WORKSPACE/${{ steps.next.outputs.brief }}" "$GITHUB_WORKSPACE/bridge-job/brief.md"
           if [ "${{ steps.next.outputs.mode }}" = repo ]; then
-            npm install --no-audit --no-fund --silent
+            if [ -f package.json ]; then npm install --no-audit --no-fund --silent; fi
             git checkout -b "bridge/${{ steps.next.outputs.code }}"
           fi
 
@@ -60,8 +75,12 @@ jobs:
       - name: Do the job
         id: claude
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
+        working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          if [ "${{ steps.next.outputs.mode }}" = repo ]; then
+          if [ "${{ steps.next.outputs.lane }}" = ollie ]; then
+            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(bash build.sh),Bash(npx esbuild:*),Bash(node tests/*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
+            mode="--permission-mode acceptEdits"
+          elif [ "${{ steps.next.outputs.mode }}" = repo ]; then
             tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(npm run check),Bash(npm run check:push),Bash(npm test),Bash(node test/*),Bash(node tools/check-docs.mjs*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
             mode="--permission-mode acceptEdits"
           else
@@ -69,14 +88,14 @@ jobs:
             mode=""
           fi
           timeout "${{ steps.next.outputs.minutes }}m" npx -y @anthropic-ai/claude-code \
-            -p "Read tools/cloud-lane/runner.md and do exactly what it says. The job is in $JOB_FILE." \
-            --max-turns "${{ steps.next.outputs.turns }}" $mode --allowedTools "$tools" --output-format json \
-            > "$CLAUDE_OUT" 2> bridge-job/claude.err &
+            -p "Read $GITHUB_WORKSPACE/bridge-job/brief.md and do exactly what it says. The job is in $JOB_FILE." \
+            --add-dir "$GITHUB_WORKSPACE/bridge-job" --max-turns "${{ steps.next.outputs.turns }}" $mode --allowedTools "$tools" --output-format json \
+            > "$CLAUDE_OUT" 2> "$GITHUB_WORKSPACE/bridge-job/claude.err" &
           pid=$!
           result=""
           while kill -0 "$pid" 2>/dev/null; do
             sleep 60
-            if [ "$(node tools/cloud-lane.mjs should-stop)" = stop ]; then kill "$pid" 2>/dev/null; result=stopped; break; fi
+            if [ "$(node "$GITHUB_WORKSPACE/tools/cloud-lane.mjs" should-stop)" = stop ]; then kill "$pid" 2>/dev/null; result=stopped; break; fi
           done
           code=0; wait "$pid" || code=$?
           if [ -z "$result" ]; then
@@ -96,26 +115,36 @@ jobs:
         id: checks
         if: steps.claude.outputs.built == 'true'
         continue-on-error: true
+        working-directory: ${{ steps.next.outputs.dir }}
         run: |
           git stash --include-untracked --quiet || true
-          npm run check
-          node tools/check-docs.mjs --diff origin/main HEAD
+          if [ "${{ steps.next.outputs.lane }}" = ollie ]; then
+            bash "$GITHUB_WORKSPACE/tools/cloud-lane/check-ollie.sh"
+          else
+            npm run check
+            node tools/check-docs.mjs --diff origin/main HEAD
+          fi
 
       # Work is never merged or pushed to main: it goes on its own branch, as a draft pull request for Mike.
       - name: Keep it on a branch, as a draft pull request
         id: branch
         if: always() && steps.claude.outputs.built == 'true'
+        working-directory: ${{ steps.next.outputs.dir }}
         run: |
           b="bridge/${{ steps.next.outputs.code }}"
-          git push origin "HEAD:refs/heads/$b"
+          if [ -n "${{ steps.next.outputs.repo }}" ]; then
+            git push "https://x-access-token:${GH_TOKEN}@github.com/${{ steps.next.outputs.repo }}.git" "HEAD:refs/heads/$b"
+          else
+            git push origin "HEAD:refs/heads/$b"
+          fi
           echo "name=$b" >> "$GITHUB_OUTPUT"
           echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
           printf 'Bridge job %s, done by the cloud lane on GitHub (decision 0087). Checks: %s.\n\nThe summary is in the bridge note for this job. Draft: Mike merges.\n' \
-            "${{ steps.next.outputs.code }}" "${{ steps.checks.outcome }}" > bridge-job/pr.md
-          url=$(gh pr create --draft --base main --head "$b" --title "Bridge job ${{ steps.next.outputs.code }}: $(git log -1 --format=%s)" --body-file bridge-job/pr.md) || true
+            "${{ steps.next.outputs.code }}" "${{ steps.checks.outcome }}" > "$GITHUB_WORKSPACE/bridge-job/pr.md"
+          url=$(gh pr create --repo "${{ steps.next.outputs.repo || github.repository }}" --draft --base main --head "$b" --title "Bridge job ${{ steps.next.outputs.code }}: $(git log -1 --format=%s)" --body-file "$GITHUB_WORKSPACE/bridge-job/pr.md") || true
           echo "pr=$url" >> "$GITHUB_OUTPUT"
         env:
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ steps.next.outputs.repo != '' && secrets.OLLIE_REPO_TOKEN || github.token }}
 
       - name: Record how it went
         if: always() && steps.next.outputs.has == 'true'
