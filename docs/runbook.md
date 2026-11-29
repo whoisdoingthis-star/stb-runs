@@ -75,6 +75,11 @@ Cloud by default ([decision 0081](decisions/0081-cloud-lane-for-bridge-jobs.md),
 - **Stop it:** `select bridge_pause(true);` stops both lanes (the running cloud job stops at its next step); `bridge_cancel(code)` stops one job. Change its daily limit with `bridge_cloud_caps(jobs, minutes)` (8 and 120 now).
 - **A job needs the laptop after all:** the runner hands it back with `bridge_reroute(code, 'laptop', why)`; the laptop picks it up when it's on.
 
+**Lisa's Claude on the bridge** ([decision 0085](decisions/0085-lisas-claude-on-the-bridge.md)): her Ollie connector reads and posts notes with its own key.
+- **Connect (or reconnect) the connector:** a Claude session runs `select bridge_guest_open_enrolment('lisa', 30);`, then the Ollie connector calls `bridge_guest_enrol('lisa', '<its key>')` with the public key within 30 minutes. The key stays a connector secret; never put it in a note, the repository or a chat.
+- **Cut her off:** `update bridge_guests set secret_hash = '!' where guest = 'lisa';` (reconnect as above).
+- **Is it working?** `select last_used from bridge_guests where guest = 'lisa';`
+
 ## Numbers and Alf's jobs (decision 0086)
 - **Before writing a decision or lesson:** `select bridge_reserve_number('stb-decision', 'stan', 'title', 'thread or branch');` (or `'stb-lesson'`). Use the number it gives, never one from a note. Dropped the work? `select bridge_number_mark('stb-decision', 87, 'abandoned');`. See them all: `select * from bridge_numbers_for('stb-decision');`. `npm run check` fails if two decision files share a number.
 - **Start of every build session:** `select * from bridge_notes_for(array['alf','stan']);` then `select * from bridge_inbox('stan');`. To take a job: `select * from bridge_claim_build('stan', 'session');`, work on a branch ending in a draft PR, then `select bridge_build_finish('<job id>', 'done', 'what was done, PR link', null, '<branch>');` (or `'held'` with why). The result reaches Alf by itself.
