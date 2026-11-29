@@ -31,6 +31,18 @@ t('a driver’s order is always their own', () => { assert.deepEqual(seqTarget({
   t('…and with no neighbour on its street in the usual order, beside the house with the nearest number on its street', () => assert.equal(keys(applySequence(LL(m40, mp30, mp44, mp54, s59), mine, [m36, m40, mp30, s59, mp44, mp54])), [mp30, mp44, mp54, m40, s59].join(',')));
   t('…the same street before it in the usual order still wins (as before)', () => assert.equal(keys(applySequence(LL(mp44, mp22, mp54), [mp54, mp44], [mp44, mp22, mp54])), [mp54, mp44, mp22].join(',')));
 }
+// Run 6, 30 Nov 2026 (lesson L-018): 7 Masefield Street, a new start, in neither order. On the sheet it follows 59A Sale Street
+// (also new) and 59 Sale Street, so it landed after 59 Sale, which Mike drives at another time, instead of with Masefield.
+{
+  const K = (s, n) => `HOWICK|${s}|${n}`; const LL = (...ks) => ks.map((k) => ({ address_key: k }));
+  const m1b = K('MASEFIELD STREET', '1B'), m8 = K('MASEFIELD STREET', '8'), m36 = K('MASEFIELD STREET', '36'), m40 = K('MASEFIELD STREET', '40'), m7 = K('MASEFIELD STREET', '7');
+  const s59 = K('SALE STREET', '59'), s59a = K('SALE STREET', '59A'), s41 = K('SALE STREET', '41'), lu27 = K('LUPLAU CRESCENT', '27');
+  const sheet = LL(s41, s59, s59a, m7, m36, m40, lu27, m1b, m8);
+  const mine = [lu27, m1b, m8, m36, m40, s41, s59];
+  const out = keys(applySequence(sheet, mine, mine)).split(',');
+  t('a new start in neither order goes with its own street, by house number, not after another street’s sheet neighbour', () => assert.deepEqual(out, [lu27, m1b, m7, m8, m36, m40, s41, s59, s59a]));
+  t('…a new start whose sheet neighbour is on its street still follows it', () => assert.ok(out.indexOf(s59a) === out.indexOf(s59) + 1));
+}
 t('a dispatcher’s drags change the usual order', () => { assert.deepEqual(seqTarget({ keys: ['a'], mine: false }, false), { own: false, drop: false }); assert.deepEqual(seqTarget(null, false), { own: false, drop: true }); });
 t('a dispatcher who keeps their own order changes only their own', () => assert.deepEqual(seqTarget({ keys: ['a'], mine: true }, false), { own: true, drop: false }));
 t('a dispatcher dropping their own order leaves the usual order alone', () => assert.deepEqual(seqTarget({ dropOwn: true }, false), { own: true, drop: true }));
