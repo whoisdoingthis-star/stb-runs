@@ -86,8 +86,9 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0080 | [Photos copied to Drive each night, and a size watch](0080-photo-copies-and-size-watch.md) | 2026-11-28 | Accepted |
 | 0081 | [STB work runs in the cloud by default; the laptop bridge is for laptop-only work](0081-cloud-lane-for-bridge-jobs.md) | 2026-11-28 | Accepted |
 | 0082 | [A brand-new address goes with its own street](0082-new-start-with-its-street.md) | 2026-11-30 | Accepted |
+| 0086 | [Alf runs point: one number registry, and jobs Alf hands straight to a build](0086-alf-runs-point.md) | 2026-11-29 | Proposed |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.
 
-New decision: copy the latest file, take the next number, add it to this table.
+New decision: reserve its number first with `select bridge_reserve_number('stb-decision', '<build>', '<title>', '<thread or branch>');` ([0086](0086-alf-runs-point.md)), then copy the latest file and add it to this table. Never take "the next number" from a note or the folder: parallel sessions do the same.
