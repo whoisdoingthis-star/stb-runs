@@ -2048,7 +2048,7 @@ do $$ begin
   end if;
 end $$;
 
--- ---- Lisa's Claude on the bridge (decision 0082; Mike, 29 Nov 2026, bridge note 710838d5) ----
+-- ---- Lisa's Claude on the bridge (decision 0085; live migration bridge_lisa_guest_tools_0082 keeps its old number; Mike, 29 Nov 2026, bridge note 710838d5) ----
 -- Lisa's own Claude reaches the shared notes through her Ollie connector, with two narrow tools and nothing else:
 -- read notes under lisa, alf or ollie, and post a note that is always tagged lisa plus one topic, as Lisa.
 -- Notes that also carry a Stan, Simon, mail or laptop topic are left out both ways (no Stan or mail data).

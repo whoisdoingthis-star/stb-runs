@@ -412,7 +412,7 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('photos: not without its secret', (await one(`select photo_copied('gdrive-backup', 'nope', '[]'::jsonb) n`)).n === -1);
   const use = (await db.query(`select * from stb_usage()`)).rows;
   check('size watch: database and photo storage against the free plan’s limits, with the Drive count', use.length === 2 && use.find((u) => u.what === 'database').limit_bytes == 524288000 && use[0].photos_in_drive === 1);
-  // ---- Lisa's Claude on the bridge (decision 0082) ----
+  // ---- Lisa's Claude on the bridge (decision 0085) ----
   const lk = 'lisa-connector-key-lisa-connector-key-1';
   await db.exec(`create or replace function extensions.crypt(p text, h text) returns text language sql as $$ select case when p in ('s', 'gdrive-secret-gdrive-secret-gdrive-secret-1', 'lisa-connector-key-lisa-connector-key-1') then h else 'no' end $$;`);
   await db.exec(`delete from bridge_notes`);
@@ -421,7 +421,7 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   await db.query(`select bridge_note('result', array['alf','stan'], 'Stan runs report with RouteSmart detail', 'chat', 'Stan')`);
   await db.query(`select bridge_note('status', array['alf','simon','ollie'], 'Simon mail sync for the inboxes', 'chat', 'Simon')`);
   await db.query(`select bridge_note('fact', array['cars'], 'Watching electric cars', 'chat')`);
-  check('lisa: before her key is enrolled, nothing can be read (0082)', (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows.length === 0);
+  check('lisa: before her key is enrolled, nothing can be read (0085)', (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows.length === 0);
   check('lisa: enrolling without an open window is refused', (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === false);
   await db.query(`select bridge_guest_open_enrolment('lisa', 30)`);
   check('lisa: a short key is refused', (await one(`select bridge_guest_enrol('lisa', 'short') ok`)).ok === false);
