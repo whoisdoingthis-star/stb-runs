@@ -23,7 +23,8 @@ The nine design principles every change is judged by are in [decision 0062](docs
    [docs/run8-village.md](docs/run8-village.md), with the date and who said it.
 4. **Decisions get a record.** A choice someone might later question (a design
    trade-off, a tool, a security shortcut) gets a short file in
-   [docs/decisions/](docs/decisions/), numbered, never deleted, never
+   [docs/decisions/](docs/decisions/), numbered (reserve the number first in the bridge registry with
+   `bridge_reserve_number`, [decision 0086](docs/decisions/0086-alf-runs-point.md)), never deleted, never
    rewritten (only its Status line may change). If it is reversed, write a new
    one that supersedes it.
 4b. **Requirements have IDs.** A new requirement gets the next ID in

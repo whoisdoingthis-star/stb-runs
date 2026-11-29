@@ -30,6 +30,19 @@ for (const f of tracked.filter((x) => x.endsWith('.md'))) {
   const index = fs.readFileSync('docs/decisions/README.md', 'utf8');
   for (const f of fs.readdirSync('docs/decisions').filter((x) => /^\d{4}-.*\.md$/.test(x))) if (!index.includes(`(${f})`)) fail(`docs/decisions/README.md: ${f} is not in the index`);
 }
+// 1b2. Each decision number is used by one record only (lesson L-019: three drafts and main all took 0082 on 29 Nov).
+//      Reserve the next number with bridge_reserve_number('stb-decision', ...) before writing a record (decision 0086).
+{
+  // Published before this check existed: records are never renamed, so this one pair stays (found 29 Nov 2026).
+  const older = new Set(['0065-stans-school.md']);
+  const seen = new Map();
+  for (const f of fs.readdirSync('docs/decisions').filter((x) => /^\d{4}-.*\.md$/.test(x))) {
+    const n = f.slice(0, 4);
+    if (older.has(f)) continue;
+    if (seen.has(n)) fail(`docs/decisions: ${seen.get(n)} and ${f} both use number ${n}. Reserve a new number with bridge_reserve_number('stb-decision', ...) and renumber the newer one (decision 0086).`);
+    else seen.set(n, f);
+  }
+}
 // 1c. Lessons are numbered once each and newest first (docs/lessons.md; decision 0063).
 {
   const nums = [...fs.readFileSync('docs/lessons.md', 'utf8').matchAll(/^\| L-(\d{3}) \|/gm)].map((m) => Number(m[1]));
