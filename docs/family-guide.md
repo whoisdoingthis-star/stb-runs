@@ -5,7 +5,7 @@ How to use the STB Runs app on a delivery morning. No tech needed.
 ## First time on a phone
 1. Open **whoisdoingthis-star.github.io/stb-runs** in Chrome (Android) or Safari (iPhone).
 2. Sign in with your email and password.
-3. Add it to your home screen: Chrome **⋮ → Add to Home screen / Install**; Safari **Share → Add to Home Screen**. The icon is **Stan's face** on black (new 14 Nov; if you installed it earlier, the old yellow logo may stay until you remove the app from your home screen and add it again).
+3. Add it to your home screen: Chrome **⋮ → Add to Home screen / Install**; Safari **Share → Add to Home Screen**. The icon is **Stan** on yellow, his new look from 29 Nov (if you installed the app earlier, the old icon may stay until you remove the app from your home screen and add it again).
 4. Allow location when it asks. It records where each delivery was made, which helps us put the run in a better order later.
 
 iPhone: links opened from Messages open in Safari, which keeps its own sign-in, so sign in once in Safari too.

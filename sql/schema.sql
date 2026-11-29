@@ -2048,6 +2048,115 @@ do $$ begin
   end if;
 end $$;
 
+-- ---- Lisa's Claude on the bridge (decision 0085; live migration bridge_lisa_guest_tools_0082 keeps its old number; Mike, 29 Nov 2026, bridge note 710838d5) ----
+-- Lisa's own Claude reaches the shared notes through her Ollie connector, with two narrow tools and nothing else:
+-- read notes under lisa, alf or ollie, and post a note that is always tagged lisa plus one topic, as Lisa.
+-- Notes that also carry a Stan, Simon, mail or laptop topic are left out both ways (no Stan or mail data).
+-- Each call carries the connector's own key. Only its bcrypt hash is stored here; the key itself lives only as a
+-- secret on the connector side, set once with bridge_guest_enrol inside a window opened by a Claude session.
+create table if not exists public.bridge_guests (
+  guest            text primary key check (guest ~ '^[a-z]{2,20}$'),
+  stated_by        text not null,                      -- the name every note posted with this key carries
+  secret_hash      text not null default '!',          -- '!' until enrolled: matches nothing
+  enrol_open_until timestamptz,
+  last_used        timestamptz,
+  created_at       timestamptz not null default now()
+);
+alter table public.bridge_guests enable row level security;
+insert into public.bridge_guests (guest, stated_by) values ('lisa', 'Lisa') on conflict (guest) do nothing;
+
+-- The topics Lisa reads, and the ones kept apart from her (Stan, Simon and mail, laptop and cloud jobs).
+create or replace function public.bridge__lisa_reads() returns text[] language sql immutable as $$ select array['lisa', 'alf', 'ollie'] $$;
+create or replace function public.bridge__lisa_kept_apart() returns text[] language sql immutable as $$
+  select array['stan', 'stb', 'simon', 'inbox-triage', 'mail', 'timesheets', 'sandbox', 'mods', 'cloud'] $$;
+
+create or replace function public.bridge__guest_ok(p_guest text, p_key text)
+returns boolean language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if p_key is null or char_length(p_key) < 32 then return false; end if;
+  update public.bridge_guests set last_used = now()
+   where guest = p_guest and secret_hash <> '!' and secret_hash = extensions.crypt(p_key, secret_hash);
+  return found;
+end $$;
+
+-- Opened by a Claude session (server only); the connector then enrols its own key once, within the window.
+create or replace function public.bridge_guest_open_enrolment(p_guest text, p_minutes int default 30)
+returns text language plpgsql security definer set search_path = public as $$
+begin
+  update public.bridge_guests set enrol_open_until = now() + make_interval(mins => least(greatest(p_minutes, 1), 60)) where guest = p_guest;
+  if not found then return 'No such guest'; end if;
+  insert into public.bridge_job_log (actor, event, detail) values ('Mike', 'guest enrolment opened', p_guest);
+  return 'Open for ' || p_guest || ' for ' || least(greatest(p_minutes, 1), 60) || ' minutes';
+end $$;
+
+create or replace function public.bridge_guest_enrol(p_guest text, p_key text)
+returns boolean language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if p_key is null or char_length(p_key) < 32 then return false; end if;
+  update public.bridge_guests set secret_hash = extensions.crypt(p_key, extensions.gen_salt('bf')), enrol_open_until = null
+   where guest = p_guest and enrol_open_until > now();
+  if not found then return false; end if;
+  insert into public.bridge_job_log (actor, event, detail) values (p_guest, 'guest enrolled', p_guest);
+  return true;
+end $$;
+
+-- Tool 1: read. Live notes under lisa, alf or ollie (optionally narrowed to some of those), never one that also
+-- carries a kept-apart topic. Same columns and order as bridge_notes_for. A wrong key reads nothing.
+create or replace function public.bridge_lisa_notes(p_key text, p_topics text[] default null, p_limit int default 30)
+returns table(id uuid, kind text, topics text[], body text, stated_by text, ref text, created_at timestamptz,
+              expires_at timestamptz, weight numeric, flag text)
+language plpgsql security definer set search_path = public as $$
+declare want text[];
+begin
+  if not public.bridge__guest_ok('lisa', p_key) then return; end if;
+  select coalesce(array_agg(distinct lower(trim(x))) filter (where lower(trim(x)) = any (public.bridge__lisa_reads())), public.bridge__lisa_reads())
+    into want from unnest(coalesce(p_topics, public.bridge__lisa_reads())) x;
+  return query
+  select n.id, n.kind, n.topics, n.body, n.stated_by, n.ref, n.created_at, n.expires_at,
+         round(n.weight * power(0.5, extract(epoch from now() - coalesce(n.reinforced_at, n.created_at)) / (14 * 86400)), 2), n.flag
+    from public.bridge_notes n
+   where n.retired_at is null and (n.expires_at is null or n.expires_at > now())
+     and n.topics && want and not (n.topics && public.bridge__lisa_kept_apart())
+   order by (n.flag is not null) desc, case when n.kind in ('decision', 'fact') then 0 else 1 end, n.created_at desc
+   limit least(greatest(coalesce(p_limit, 30), 1), 100);
+end $$;
+
+-- Tool 2: post. Always tagged lisa plus one topic she chooses, always stated_by Lisa, never a decision (decisions
+-- come from Mike or Alf), at most 30 a day. Returns the new note's id, or an error saying what was wrong.
+create or replace function public.bridge_lisa_note(p_key text, p_topic text, p_body text, p_kind text default 'fact', p_ref text default null)
+returns uuid language plpgsql security definer set search_path = public as $$
+declare t text := lower(trim(coalesce(p_topic, ''))); k text := lower(coalesce(p_kind, 'fact'));
+begin
+  if not public.bridge__guest_ok('lisa', p_key) then raise exception 'Not allowed: wrong key'; end if;
+  if t !~ '^[a-z0-9][a-z0-9-]{1,29}$' then raise exception 'Topic must be one lower-case word'; end if;
+  if t = any (public.bridge__lisa_kept_apart()) or t in ('claim', 'bridge') then raise exception 'Topic % is kept apart; tag alf instead', t; end if;
+  if k not in ('fact', 'status', 'result') then raise exception 'Kind must be fact, status or result (decisions come from Mike or Alf)'; end if;
+  if (select count(*) from public.bridge_notes where stated_by = 'Lisa' and 'lisa' = any (topics) and created_at > now() - interval '1 day') >= 30 then
+    raise exception 'Daily limit reached (30 notes)';
+  end if;
+  return public.bridge_note(k, array['lisa', t], left(coalesce(p_body, ''), 1000), 'chat', 'Lisa', left(p_ref, 200));
+end $$;
+
+revoke all on function public.bridge__lisa_reads(), public.bridge__lisa_kept_apart(), public.bridge__guest_ok(text,text),
+  public.bridge_guest_open_enrolment(text,int), public.bridge_guest_enrol(text,text),
+  public.bridge_lisa_notes(text,text[],int), public.bridge_lisa_note(text,text,text,text,text) from public;
+do $$ begin
+  -- Supabase grants new functions to anon and authenticated directly (lesson L-015): revoke by name, then grant the three.
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke all on public.bridge_guests from anon;
+    revoke execute on function public.bridge__lisa_reads(), public.bridge__lisa_kept_apart(), public.bridge__guest_ok(text,text),
+      public.bridge_guest_open_enrolment(text,int) from anon;
+    grant execute on function public.bridge_guest_enrol(text,text), public.bridge_lisa_notes(text,text[],int),
+      public.bridge_lisa_note(text,text,text,text,text) to anon;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke all on public.bridge_guests from authenticated;
+    revoke execute on function public.bridge__lisa_reads(), public.bridge__lisa_kept_apart(), public.bridge__guest_ok(text,text),
+      public.bridge_guest_open_enrolment(text,int), public.bridge_guest_enrol(text,text),
+      public.bridge_lisa_notes(text,text[],int), public.bridge_lisa_note(text,text,text,text,text) from authenticated;
+  end if;
+end $$;
+
 -- ---- From the ideas book (decision 0075) ----
 -- Named route setups (Zaph, 17 Nov 2026): a named set of runs in the order they're done ("Dad's Route": 6 then 10),
 -- picked with one tap in My runs. Shared with the family; anyone can add one; the maker or a dispatcher changes it.
