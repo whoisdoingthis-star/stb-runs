@@ -360,6 +360,49 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('cloud lane: over its own daily limit, a cloud job waits', !(await cloud()) && (await one(`select over_cap from bridge_status() where device = 'cloud'`)).over_cap === true);
   check('cloud lane: the laptop row is not over cap because of the cloud lane', (await one(`select over_cap from bridge_status() where device = 'lap'`)).over_cap === false);
   await db.query(`select bridge_cloud_caps(8, 120)`); await db.exec(`delete from bridge_jobs where status in ('queued','running')`);
+  // ---- Alf runs point: number registry and dispatch (decision 0086, lesson L-019) ----
+  {
+    const n1 = (await one(`select bridge_reserve_number('stb-decision', 'ollie', 'First test record') n`)).n;
+    const n2 = (await one(`select bridge_reserve_number('stb-decision', 'simon', 'Second test record') n`)).n;
+    check('registry: two sessions asking at once get different numbers, after the ones already taken (0086)', n1 === '0087' && n2 === '0088');
+    check('registry: a lesson number keeps its own series and format', (await one(`select bridge_reserve_number('stb-lesson', 'stan', 'Test lesson') n`)).n === 'L-020');
+    check('registry: a number written without reserving is jumped over, never handed out again', (await one(`select bridge_reserve_number('stb-decision', 'stan', 'Third', null, 95) n`)).n === '0096');
+    await db.query(`select bridge_number_mark('stb-decision', 88, 'abandoned')`);
+    check('registry: a dropped number is never re-issued', (await one(`select bridge_reserve_number('stb-decision', 'stan', 'Fourth') n`)).n === '0097');
+    let unk = false; try { await db.query(`select bridge_reserve_number('ollie-decision', 'ollie', 'x x x')`); } catch (e) { unk = /Ask Alf/.test(e.message); }
+    check('registry: an unknown series is refused until Alf adds it', unk);
+    check('registry: Alf adds a series from the highest number in use', /next is D65/.test((await one(`select bridge_number_series_add('simon-decision', 'Simon decision', 'simon', 64, 'D', 2) r`)).r));
+    let noPlan = false; try { await db.query(`select bridge_dispatch('stan', 'Tidy the runbook', 'Tidy wording in docs/runbook.md', 2, '')`); } catch { noPlan = true; }
+    check('dispatch: a job with no plan item is refused (not in the plan means Mike first)', noPlan);
+    const d1 = (await one(`select bridge_dispatch('stan', 'Tidy the runbook headings', 'Tidy the headings in docs/runbook.md on a branch, draft PR', 2, 'note 54dca7de', array['stb-decision']) r`)).r;
+    const j1 = await one(`select code, status, tier, runs_on, numbers from bridge_jobs where title = 'Tidy the runbook headings'`);
+    check('dispatch: an in-plan tier 2 job is queued in the build’s own lane with its number reserved', j1.status === 'queued' && j1.runs_on === 'stan' && j1.numbers[0].number === '0098' && d1.startsWith(j1.code));
+    check('dispatch: the build sees it in its inbox and in its start-of-session notes', (await db.query(`select * from bridge_inbox('stan')`)).rows.length === 1
+      && (await db.query(`select body from bridge_notes_for(array['stan']) where ref = $1`, [j1.code])).rows[0]?.body.startsWith('DISPATCH'));
+    check('dispatch: another build’s runner can’t take it', (await db.query(`select * from bridge_claim_build('ollie')`)).rows.length === 0);
+    const c1 = (await db.query(`select id, code from bridge_claim_build('stan', 'actions')`)).rows[0];
+    check('dispatch: the build’s runner claims it', c1?.code === j1.code);
+    check('dispatch: one at a time per build', (await db.query(`select bridge_dispatch('stan', 'Second tidy', 'Tidy docs/voice-builds.md headings', 1, 'note 54dca7de')`)) && (await db.query(`select * from bridge_claim_build('stan')`)).rows.length === 0);
+    await db.query(`select bridge_build_finish($1, 'done', 'Draft PR #9 tidies the runbook headings', null, 'bridge/x')`, [c1.id]);
+    check('dispatch: the result goes to Alf as a note by itself', /^Stan to Alf, job .* done: Draft PR #9/.test((await one(`select body from bridge_notes_for(array['alf']) where ref = $1`, [c1.code])).body));
+    const d3 = (await one(`select bridge_dispatch('ollie', 'Switch on the reminder', 'Rotate the Resend key and make it live for Lisa', 2, 'note d068ef9c') r`)).r;
+    const j3 = await one(`select code, status, tier from bridge_jobs where title = 'Switch on the reminder'`);
+    check('dispatch: wording about keys or going live raises a job to tier 3, whatever tier Alf gave it', j3.tier === 3 && j3.status === 'awaiting_allow' && /waits for Mike/.test(d3));
+    check('dispatch: a tier 3 job puts a FOR MIKE note to Alf', (await one(`select body from bridge_notes_for(array['alf']) where ref = $1`, [j3.code])).body.startsWith('FOR MIKE'));
+    check('dispatch: a tier 3 job is never claimed before Mike allows it', (await db.query(`select * from bridge_claim_build('ollie')`)).rows.length === 0);
+    check('dispatch: plain planning words stay tier 1', (await one(`select bridge__risk_tier('Write a plan for the new hub layout and post it to Alf') t`)).t === 1);
+    await db.query(`update bridge_jobs set created_at = now() - interval '8 days' where code = $1`, [j3.code]);
+    await db.query(`select * from bridge_claim_build('ollie')`);
+    check('dispatch: unanswered for 7 days means no', (await one(`select status from bridge_jobs where code = $1`, [j3.code])).status === 'cancelled');
+    await db.query(`select bridge_pause(true)`);
+    await db.exec(`delete from bridge_jobs where status = 'queued'`);
+    await db.query(`select bridge_dispatch('simon', 'Count drafts', 'Count reply drafts kept this week and report', 1, 'note 915bbc45')`);
+    check('dispatch: the kill switch stops every build lane', (await db.query(`select * from bridge_claim_build('simon')`)).rows.length === 0);
+    await db.query(`select bridge_pause(false)`);
+    const audit = (await db.query(`select * from bridge_dispatch_audit()`)).rows;
+    check('dispatch: the audit lists every dispatch with its tier, plan item and numbers', audit.length === 3 && audit.some((a) => a.numbers === '0098' && a.plan_ref === 'note 54dca7de'));
+    await db.exec(`delete from bridge_jobs where build is not null`);
+  }
   // ---- Phase 5: tidy-up and weighting (decision 0077) ----
   await db.exec(`delete from bridge_notes`);
   const st = async (body, src, at) => { const id = (await one(`select bridge_note('status', array['cars'], $1, $2) id`, [body, src])).id; if (at) await db.query(`update bridge_notes set created_at = $2 where id = $1`, [id, at]); return id; };
@@ -412,6 +455,41 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('photos: not without its secret', (await one(`select photo_copied('gdrive-backup', 'nope', '[]'::jsonb) n`)).n === -1);
   const use = (await db.query(`select * from stb_usage()`)).rows;
   check('size watch: database and photo storage against the free plan’s limits, with the Drive count', use.length === 2 && use.find((u) => u.what === 'database').limit_bytes == 524288000 && use[0].photos_in_drive === 1);
+  // ---- Lisa's Claude on the bridge (decision 0085) ----
+  const lk = 'lisa-connector-key-lisa-connector-key-1';
+  await db.exec(`create or replace function extensions.crypt(p text, h text) returns text language sql as $$ select case when p in ('s', 'gdrive-secret-gdrive-secret-gdrive-secret-1', 'lisa-connector-key-lisa-connector-key-1') then h else 'no' end $$;`);
+  await db.exec(`delete from bridge_notes`);
+  await db.query(`select bridge_note('decision', array['alf','ollie'], 'Ollie keeps the family guide look as it is', 'chat')`);
+  await db.query(`select bridge_note('fact', array['lisa'], 'Lisa leads the Ollie design workshop', 'chat')`);
+  await db.query(`select bridge_note('result', array['alf','stan'], 'Stan runs report with RouteSmart detail', 'chat', 'Stan')`);
+  await db.query(`select bridge_note('status', array['alf','simon','ollie'], 'Simon mail sync for the inboxes', 'chat', 'Simon')`);
+  await db.query(`select bridge_note('fact', array['cars'], 'Watching electric cars', 'chat')`);
+  check('lisa: before her key is enrolled, nothing can be read (0085)', (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows.length === 0);
+  check('lisa: enrolling without an open window is refused', (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === false);
+  await db.query(`select bridge_guest_open_enrolment('lisa', 30)`);
+  check('lisa: a short key is refused', (await one(`select bridge_guest_enrol('lisa', 'short') ok`)).ok === false);
+  check('lisa: the connector enrols its key once inside the window, and the window closes', (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === true && (await one(`select bridge_guest_enrol('lisa', $1) ok`, [lk])).ok === false);
+  const lr = (await db.query(`select * from bridge_lisa_notes($1)`, [lk])).rows;
+  check('lisa: she reads notes under lisa, alf and ollie', lr.length === 2 && lr.some((r) => /family guide/.test(r.body)) && lr.some((r) => /workshop/.test(r.body)));
+  check('lisa: notes that also carry Stan or Simon topics are kept apart, and other topics are not hers', !lr.some((r) => /RouteSmart|mail sync|cars/.test(r.body)));
+  check('lisa: she can narrow to one of her topics', (await db.query(`select * from bridge_lisa_notes($1, array['lisa'])`, [lk])).rows.length === 1);
+  check('lisa: asking for a topic that isn’t hers doesn’t widen what she reads', !(await db.query(`select * from bridge_lisa_notes($1, array['stan','cars'])`, [lk])).rows.some((r) => /RouteSmart|cars/.test(r.body)));
+  check('lisa: a wrong key reads nothing', (await db.query(`select * from bridge_lisa_notes('wrong-key-wrong-key-wrong-key-wrong-1')`)).rows.length === 0);
+  const ln = (await one(`select bridge_lisa_note($1, 'Ollie', 'Please make the hub buttons bigger for Mum', 'status', 'workshop') id`, [lk])).id;
+  const lrow = await one(`select topics, stated_by, kind, ref from bridge_notes where id = $1`, [ln]);
+  check('lisa: her note is always tagged lisa plus her topic, and stated by Lisa', lrow.topics.slice().sort().join() === 'lisa,ollie' && lrow.stated_by === 'Lisa' && lrow.kind === 'status' && lrow.ref === 'workshop');
+  const refused = async (q, args) => { try { await db.query(q, args); return false; } catch { return true; } };
+  check('lisa: she can’t post with a wrong key', await refused(`select bridge_lisa_note('wrong-key-wrong-key-wrong-key-wrong-1', 'ollie', 'hello there')`));
+  check('lisa: she can’t post a decision', await refused(`select bridge_lisa_note($1, 'ollie', 'We are doing this now', 'decision')`, [lk]));
+  check('lisa: she can’t post into Stan, Simon or mail topics, or as a claim', await refused(`select bridge_lisa_note($1, 'stan', 'hello there')`, [lk]) && await refused(`select bridge_lisa_note($1, 'simon', 'hello there')`, [lk]) && await refused(`select bridge_lisa_note($1, 'claim', 'hello there')`, [lk]));
+  check('lisa: a topic must be one word', await refused(`select bridge_lisa_note($1, 'two words', 'hello there')`, [lk]));
+  await db.exec(`reset role`);
+  const priv = async (fn) => (await one(`select has_function_privilege('authenticated', $1, 'execute') p`, [fn])).p;
+  check('lisa: family logins can’t call her tools or open enrolment (L-015)', !(await priv('public.bridge_lisa_notes(text,text[],int)')) && !(await priv('public.bridge_lisa_note(text,text,text,text,text)')) && !(await priv('public.bridge_guest_open_enrolment(text,int)')) && !(await priv('public.bridge_guest_enrol(text,text)')));
+  await db.exec(`set role authenticated`);
+  check('lisa: family logins see no rows in the key table', (await one(`select count(*)::int n from bridge_guests`)).n === 0);
+  await db.exec(`reset role`);
+  await db.exec(`update bridge_guests set secret_hash = '!', enrol_open_until = null, last_used = null`);
   await db.exec(`delete from bridge_notes; delete from bridge_jobs; delete from bridge_job_log; delete from bridge_devices; update bridge_control set max_jobs_per_day = 20, max_minutes_per_day = 300; set role authenticated;`);
 }
 

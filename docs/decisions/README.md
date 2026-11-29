@@ -36,7 +36,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0030 | [A photo's own time can stand as the delivery record](0030-photo-time-is-proof.md) | 2026-11-14 | Accepted |
 | 0031 | [A dispatcher can keep their own order too](0031-own-order-for-dispatchers.md) | 2026-11-14 | Accepted (extends the own-order rule of 11 Nov 2026) |
 | 0032 | [Stan's new look](0032-stan-new-look.md) | 2026-11-14 | Superseded the same day by [0033](0033-brand.md) (rounder head, one drawing for icon, opening and logo). Replaced the drawing in [0021](0021-stan.md); what Stan does is unchanged) |
-| 0033 | [Stan is the face of Send The Boy: icon, opening and logo](0033-brand.md) | 2026-11-14 | Accepted (replaces the drawing in [0032](0032-stan-new-look.md), the opening in [0016](0016-opening-animation.md) and the yellow "STB Together" badge) |
+| 0033 | [Stan is the face of Send The Boy: icon, opening and logo](0033-brand.md) | 2026-11-14 | Accepted (replaces the drawing in [0032](0032-stan-new-look.md), the opening in [0016](0016-opening-animation.md) and the yellow "STB Together" badge). His drawing and the icon superseded by [0084](0084-stans-official-look.md) on 29 Nov |
 | 0034 | [Stan gets bored, and Stan's Paper Run](0034-stans-paper-run.md) | 2026-11-14 | Accepted |
 | 0035 | [Insights: what the collected data says](0035-insights.md) | 2026-11-17 | Accepted (first part: the Dispatch page. Stan's "Did you know" cards for drivers follow.) |
 | 0036 | [Stan's "Did you know…" cards for drivers](0036-stan-did-you-know.md) | 2026-11-17 | Accepted (the second part of [0035](0035-insights.md)) |
@@ -86,9 +86,12 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0080 | [Photos copied to Drive each night, and a size watch](0080-photo-copies-and-size-watch.md) | 2026-11-28 | Accepted |
 | 0081 | [STB work runs in the cloud by default; the laptop bridge is for laptop-only work](0081-cloud-lane-for-bridge-jobs.md) | 2026-11-28 | Accepted |
 | 0082 | [A brand-new address goes with its own street](0082-new-start-with-its-street.md) | 2026-11-30 | Accepted |
-| 0083 | [Stan as a product for other run businesses: a design plan](0083-stan-as-a-product.md) | 2026-11-29 | Proposed |
+| 0083 | [Stan as a product for other run businesses: a design plan](0083-stan-as-a-product.md) | 2026-11-29 | Parked |
+| 0084 | [Stan's official look: the round robot from the Fellowship asset suite](0084-stans-official-look.md) | 2026-11-29 | Accepted |
+| 0085 | [Lisa's Claude on the bridge: two narrow tools](0085-lisas-claude-on-the-bridge.md) | 2026-11-29 | Accepted |
+| 0086 | [Alf runs point: one number registry, and jobs Alf hands straight to a build](0086-alf-runs-point.md) | 2026-11-29 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.
 
-New decision: copy the latest file, take the next number, add it to this table.
+New decision: reserve its number first with `select bridge_reserve_number('stb-decision', '<build>', '<title>', '<thread or branch>');` ([0086](0086-alf-runs-point.md)), then copy the latest file and add it to this table. Never take "the next number" from a note or the folder: parallel sessions do the same.
