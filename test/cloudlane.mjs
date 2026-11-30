@@ -44,17 +44,24 @@ t('the lane sleeps while the runs are on, 1 am to 8 am NZ, summer or winter', ()
   assert.equal(quietNow(new Date('2026-11-29T19:41:00Z')), false);   // 8:41 am NZDT
   assert.equal(quietNow(new Date('2026-07-01T14:30:00Z')), true);    // 2:30 am NZST
 });
-t('Ollie’s jobs run in the ollie repository; Simon’s lane is left for a Simon session (0088)', () => {
+t('Ollie’s and Simon’s jobs run in their own repositories, each with its own brief and checks (0088, 0089)', () => {
   const c = classify({ job_type: 'claude', runs_on: 'ollie', target: 'build:ollie' });
   assert.equal(c.mode, 'repo'); assert.equal(c.repo, 'whoisdoingthis-star/ollie');
-  assert.ok(LANES.includes('ollie')); assert.ok(!LANES.includes('simon'));
-  assert.equal(OTHER_REPOS.ollie.secret, 'OLLIE_REPO_TOKEN');
+  const s = classify({ job_type: 'claude', runs_on: 'simon', target: 'build:simon' });
+  assert.equal(s.mode, 'repo'); assert.equal(s.repo, 'whoisdoingthis-star/simon');
+  assert.deepEqual(LANES, ['cloud', 'stan', 'ollie', 'simon']);
+  for (const lane of ['ollie', 'simon']) {
+    assert.equal(OTHER_REPOS[lane].secret, 'OLLIE_REPO_TOKEN');
+    assert.match(OTHER_REPOS[lane].brief, new RegExp(`runner-${lane}\\.md$`));
+    assert.match(OTHER_REPOS[lane].check, new RegExp(`check-${lane}\\.sh$`));
+  }
 });
 t('a lane waits, unclaimed, until the runner has the Claude key and that lane’s repository token', () => {
   assert.match(waitsFor('stan', { hasKey: false, hasRepo: {} }), /Claude key/);
   assert.equal(waitsFor('stan', { hasKey: true, hasRepo: {} }), '');
   assert.match(waitsFor('ollie', { hasKey: true, hasRepo: { ollie: false } }), /OLLIE_REPO_TOKEN/);
   assert.equal(waitsFor('ollie', { hasKey: true, hasRepo: { ollie: true } }), '');
+  assert.match(waitsFor('simon', { hasKey: true, hasRepo: { simon: false } }), /OLLIE_REPO_TOKEN/);
 });
 t('Ollie’s lane finishes with the build lanes’ finish function', () => {
   assert.equal(finishCall('ollie', 'j', { status: 'done' }).fn, 'bridge_build_finish');
