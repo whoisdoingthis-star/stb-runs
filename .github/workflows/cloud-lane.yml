@@ -1,5 +1,5 @@
 # The bridge's cloud lane, on GitHub (decision 0087; the lane itself is decision 0081, Stan's lane decision 0086,
-# Ollie's lane decision 0088: her jobs are done in the ollie repository, checked out beside this one).
+# Ollie's lane decision 0088, Simon's 0089: their jobs are done in their own repositories, checked out beside this one).
 # Each run: claim one job with a plain call to the bridge (no AI, so nothing to refuse it), let Claude do it with a
 # narrow set of tools and no database key, then record the result with the bridge's own finish function.
 # The repository is public, so its logs are too: nothing here prints the job, Claude's output or a secret.
@@ -47,7 +47,7 @@ jobs:
           HAS_OLLIE_REPO: ${{ secrets.OLLIE_REPO_TOKEN != '' }}
           FORCE: ${{ inputs.force }}
 
-      # Ollie's jobs (0088): her private repository, with a token that reaches that repository only.
+      # Ollie's and Simon's jobs (0088, 0089): their private repository, with a token that reaches only those two.
       - name: Fetch the lane's own repository
         if: steps.next.outputs.mode == 'repo' && steps.next.outputs.repo != ''
         uses: actions/checkout@v4
@@ -62,7 +62,7 @@ jobs:
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          git config user.name "${{ steps.next.outputs.lane == 'ollie' && 'Ollie''s cloud lane' || 'Stan''s cloud lane' }}"
+          git config user.name "${{ steps.next.outputs.lane }} cloud lane"
           git config user.email "noreply@anthropic.com"
           cp "$GITHUB_WORKSPACE/${{ steps.next.outputs.brief }}" "$GITHUB_WORKSPACE/bridge-job/brief.md"
           if [ "${{ steps.next.outputs.mode }}" = repo ]; then
@@ -77,7 +77,10 @@ jobs:
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          if [ "${{ steps.next.outputs.lane }}" = ollie ]; then
+          if [ "${{ steps.next.outputs.lane }}" = simon ]; then
+            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(node dashboard/build.js*),Bash(npx esbuild:*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
+            mode="--permission-mode acceptEdits"
+          elif [ "${{ steps.next.outputs.lane }}" = ollie ]; then
             tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(bash build.sh),Bash(npx esbuild:*),Bash(node tests/*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
             mode="--permission-mode acceptEdits"
           elif [ "${{ steps.next.outputs.mode }}" = repo ]; then
@@ -118,8 +121,8 @@ jobs:
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
           git stash --include-untracked --quiet || true
-          if [ "${{ steps.next.outputs.lane }}" = ollie ]; then
-            bash "$GITHUB_WORKSPACE/tools/cloud-lane/check-ollie.sh"
+          if [ -n "${{ steps.next.outputs.check }}" ]; then
+            bash "$GITHUB_WORKSPACE/${{ steps.next.outputs.check }}"
           else
             npm run check
             node tools/check-docs.mjs --diff origin/main HEAD

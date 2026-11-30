@@ -18,13 +18,16 @@ const rest = (path, init = {}) => fetch(`${URL_}/rest/v1/${path}`, { ...init, he
 const rpc = async (fn, args = {}) => { const r = await rest(`rpc/${fn}`, { method: 'POST', body: JSON.stringify(args) }); if (!r.ok) throw new Error(`${fn}: ${r.status}`); return r.json(); };
 const read = (f) => { try { return f ? fs.readFileSync(f, 'utf8').trim() : ''; } catch { return ''; } };
 
-/** The lanes this runner serves, in the order it looks at them. Simon's lane isn't here: Simon has no GitHub
- *  repository yet, so his jobs stay queued for a Simon chat session (decision 0088). */
-export const LANES = ['cloud', 'stan', 'ollie'];
+/** The lanes this runner serves, in the order it looks at them (Ollie 0088, Simon 0089). */
+export const LANES = ['cloud', 'stan', 'ollie', 'simon'];
 
 /** Lanes whose work lives in another repository: checked out next to stb-runs with that repository's own token
  *  (decision 0088). `secret` names the GitHub Actions secret holding a token for that repository only. */
-export const OTHER_REPOS = { ollie: { repo: 'whoisdoingthis-star/ollie', dir: 'lane-repo', secret: 'OLLIE_REPO_TOKEN', brief: 'tools/cloud-lane/runner-ollie.md' } };
+export const OTHER_REPOS = {
+  ollie: { repo: 'whoisdoingthis-star/ollie', dir: 'lane-repo', secret: 'OLLIE_REPO_TOKEN', brief: 'tools/cloud-lane/runner-ollie.md', check: 'tools/cloud-lane/check-ollie.sh' },
+  // One fine-grained token reaches both private lane repositories (ollie and simon), and nothing else (0089).
+  simon: { repo: 'whoisdoingthis-star/simon', dir: 'lane-repo', secret: 'OLLIE_REPO_TOKEN', brief: 'tools/cloud-lane/runner-simon.md', check: 'tools/cloud-lane/check-simon.sh' },
+};
 
 /**
  * What the runner does with a job. `mode` is how it runs: ping (no Claude), repo (in stb-runs, ending in a draft pull
@@ -35,7 +38,7 @@ export function classify(job) {
   if (job.job_type === 'ping') return { mode: 'ping' };
   if (job.runs_on === 'stan') return { mode: 'repo' };
   if (OTHER_REPOS[job.runs_on]) return { mode: 'repo', repo: OTHER_REPOS[job.runs_on].repo };
-  if (job.runs_on !== 'cloud') return { mode: 'hold', why: `This runner serves the cloud, Stan and Ollie lanes, not "${job.runs_on}".` };
+  if (job.runs_on !== 'cloud') return { mode: 'hold', why: `This runner serves the cloud, Stan, Ollie and Simon lanes, not "${job.runs_on}".` };
   switch (job.target) {
     case 'cloud:stb-runs': return { mode: 'repo' };
     case 'cloud:web': return { mode: 'web' };
@@ -79,7 +82,7 @@ if (cmd === 'next') {
   if (!URL_ || !KEY) { console.log('No Supabase details here, so nothing to do.'); out('has', 'false'); process.exit(0); }
   if (quietNow() && process.env.FORCE !== 'true') { console.log('The runs are on (1 am to 8 am NZ). Jobs wait until 8 am.'); out('has', 'false'); process.exit(0); }
   const hasKey = process.env.HAS_AGENT_KEY === 'true';
-  const hasRepo = { ollie: process.env.HAS_OLLIE_REPO === 'true' };
+  const hasRepo = { ollie: process.env.HAS_OLLIE_REPO === 'true', simon: process.env.HAS_OLLIE_REPO === 'true' };
   for (const lane of LANES) {
     const waiting = await (await rest(`bridge_jobs?select=id,code,job_type,target,runs_on&status=eq.queued&runs_on=eq.${lane}&order=created_at.asc&limit=1`)).json();
     const next = Array.isArray(waiting) ? waiting[0] : null;
@@ -96,7 +99,7 @@ if (cmd === 'next') {
     if (c.why && process.env.HOLD_FILE) fs.writeFileSync(process.env.HOLD_FILE, c.why);
     out('has', 'true'); out('id', job.id); out('code', job.code); out('lane', lane); out('mode', c.mode);
     const other = OTHER_REPOS[lane];
-    out('repo', other ? other.repo : ''); out('dir', other ? other.dir : '.'); out('brief', other ? other.brief : 'tools/cloud-lane/runner.md');
+    out('repo', other ? other.repo : ''); out('dir', other ? other.dir : '.'); out('brief', other ? other.brief : 'tools/cloud-lane/runner.md'); out('check', other ? other.check : '');
     out('minutes', Math.max(1, Math.min(240, job.max_minutes || 45))); out('turns', Math.max(5, Math.min(300, job.max_turns || 80)));
     process.exit(0);
   }
