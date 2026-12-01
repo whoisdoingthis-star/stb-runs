@@ -1,7 +1,7 @@
 # 0089. Simon's lane runs on the same GitHub runner, in his new repository
 
 - **Date:** 2026-11-30
-- **Status:** Proposed (draft pull request; Mike merges)
+- **Status:** Accepted (Mike chose "Yes, merge both", 30 Nov 2026; merged in #9)
 - **Stated by:** Mike, 29 Nov 2026, choosing "Yes, private simon repo" on a decision card. On 30 Nov he asked for it as an Alf-directed trial: "Its in the plan, approved and good to go". Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
