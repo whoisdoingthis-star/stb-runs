@@ -1,7 +1,7 @@
 # 0090. Build visibility: every session says on the bridge what it is building
 
 - **Date:** 2026-12-05
-- **Status:** Accepted (Mike, by voice, 5 Dec 2026; bridge notes `fcd47b7a` and `e1d3cf05`)
+- **Status:** Accepted (Mike, by voice, 5 Dec 2026; bridge notes `fcd47b7a` and `70fd236d`)
 - **Stated by:** Mike, 5 Dec 2026. Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
