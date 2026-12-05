@@ -14,3 +14,13 @@ Follow [CONTRIBUTING.md](CONTRIBUTING.md), and the design principles in [docs/de
 Never commit secrets, family email addresses, door codes or customer details: the repository is public.
 When running SQL by hand in Supabase, apply the same SQL to `sql/schema.sql` before pushing.
 Write for the family: they are not programmers. Mum reads the app in big text.
+
+## Build visibility (Mike, 5 Dec 2026: read this before any build)
+
+Applies to **every** session working on Alf's hub, Zalense Hub, Simon, Ollie or Stan (STB): Claude Code, chat, voice, laptop and cloud jobs, Mike's and Lisa's, and anything Alf directs. Mike's reason: with several sessions on different cadences (Lisa's too), nobody else can see work that isn't on the bridge, so builds get duplicated or land out of order. Keeping that under tight control is one of Alf's most important jobs. Bridge note `fcd47b7a`.
+
+1. **Read first.** Start with `select * from bridge_notes_for(array['alf','<project>']);` on stb-runs (`oqeodnonztzesiingrnt`). Don't duplicate or get ahead of work another session has posted. If yours overlaps, post a `FOR MIKE:` note to Alf and wait.
+2. **Post before every build iteration**, even a trial or test screen: a short `status` note tagged `alf` + the project (`simon`, `ollie` or `stb`) saying what is being built or tried, where (repo and branch, folder or artifact) and any numbers it uses (reserve them first with `bridge_reserve_number`). For example: `select bridge_note('status', array['alf','simon'], 'Building <what> on branch <branch>; uses D78', 'code', 'Claude (<session name>)', '<branch>');`
+3. **Post when you stop**: a `result` note when it's done, or a handover note when you pause, saying where it is up to.
+
+Lisa's Claude posts the same notes with `ollie_bridge_post` (tagged `lisa` + its topic). Alf watches all of them, checks sequence and overlap, and raises clashes with Mike as `FOR MIKE`.
