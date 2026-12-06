@@ -23,6 +23,31 @@ const BAND = {
 };
 const ARC = (x) => `M${x} 187q20-34 40 0`;
 
+
+// Seasonal costumes (Mike, 6 Dec 2026; decision 0091): from 1 to 26 Dec, NZ time, Stan wears the Fellowship's
+// Kiwi summer Christmas look: a Santa cap over his pin, a pōhutukawa flower and jandals. It goes by itself after
+// Boxing Day. localStorage fs-season = off turns it off on one phone; = christmas shows it out of season (testing).
+export function stanSeason(date = new Date()) {
+  let o = null; try { o = localStorage.getItem('fs-season'); } catch { /* private mode */ }
+  if (o === 'off') return null;
+  if (o === 'christmas') return 'christmas';
+  const p = {}; for (const x of new Intl.DateTimeFormat('en-NZ', { timeZone: 'Pacific/Auckland', month: '2-digit', day: '2-digit' }).formatToParts(date)) p[x.type] = x.value;
+  return p.month === '12' && +p.day <= 26 ? 'christmas' : null;
+}
+const XMAS_CAP = `<g class="st-cap">
+  <path d="M100 124C104 50 160 4 236 4C304 4 342 46 330 100C318 76 296 66 274 70C290 88 302 106 320 124Z" fill="#d62f2f" stroke="${INK}" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M136 112C146 66 178 32 226 22" stroke="#ff8a80" stroke-width="9" fill="none" stroke-linecap="round" opacity=".5"/>
+  <rect x="86" y="108" width="264" height="42" rx="21" fill="#f4f5f8" stroke="${INK}" stroke-width="5"/>
+  <circle cx="330" cy="102" r="24" fill="#f4f5f8" stroke="${INK}" stroke-width="5"/></g>`;
+const POHUTUKAWA = (() => {
+  const tips = [[0, -42], [18, -38], [32, -26], [40, -8], [36, 12], [-18, -38], [-32, -26], [-40, -8], [-36, 12], [9, -41], [-9, -41], [26, -33], [-26, -33]];
+  return `<g class="st-flower" transform="translate(142 252) rotate(-12)">
+  <ellipse cx="-22" cy="22" rx="22" ry="10" transform="rotate(-25 -22 22)" fill="#2f6b3a"/><ellipse cx="24" cy="24" rx="22" ry="10" transform="rotate(25 24 24)" fill="#3d7d48"/>
+  <g stroke="#e0262b" stroke-width="4" stroke-linecap="round">${tips.map(([x, y]) => `<path d="M0 0L${x} ${y}"/>`).join('')}</g>
+  <g fill="#ffd34d">${tips.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="3.5"/>`).join('')}</g><circle r="8" fill="#b71c1c"/></g>`;
+})();
+const JANDALS = `<g class="st-jandals">${[160, 275].map((x) => `<ellipse cx="${x}" cy="424" rx="46" ry="14" fill="#1e88e5" stroke="#0d47a1" stroke-width="4"/><ellipse cx="${x}" cy="420" rx="38" ry="8" fill="#64b5f6"/>`).join('')}</g>`;
+const JANDAL_STRAPS = `<g class="st-jandals" stroke="#ffc400" stroke-width="7" fill="none" stroke-linecap="round">${[160, 275].map((x) => `<path d="M${x - 30} 418Q${x} 396 ${x + 30} 418"/>`).join('')}</g>`;
 /**
  * His round body is also his head (the official look): yellow ball, dark belly with his name, a dark screen face
  * with cyan eyes, a three-line grille, and the map-pin antenna. `band`: none | stan | stb.
@@ -42,7 +67,7 @@ export const stanHead = (band = 'stan') => `
     <path class="st-eye-happy" d="${ARC(158)} ${ARC(238)}" fill="none"/></g>
   <path d="M207 239v16m12-16v16m12-16v16" stroke="${INK}" stroke-width="6" stroke-linecap="round"/>
   <g class="st-mouth">${[204, 216, 228].map((x) => `<rect x="${x}" y="237" width="6" height="20" rx="3"/>`).join('')}</g>
-  ${BAND[band] || ''}`;
+  ${BAND[band] || ''}${stanSeason() === 'christmas' ? POHUTUKAWA + XMAS_CAP : ''}`;
 
 // Arms and legs as the suite draws them: each turned about its shoulder or hip, glowing cyan at the end.
 const ARM = (side, rot) => {
@@ -52,7 +77,7 @@ const ARM = (side, rot) => {
 const LEG = (x, r) => `<g class="st-leg"><g transform="translate(${x} 350) rotate(${r})"><rect x="-30" width="60" height="75" rx="23" fill="${LIMB}" stroke="${LIMB_EDGE}" stroke-width="5"/><path d="M-28 35h56" stroke="${Y}" stroke-width="5"/><ellipse cy="62" rx="25" ry="12" fill="${CY}"/></g></g>`;
 // Arm angles per pose, from the suite's states: idle = neutral, wave = greeting, point = pointing, hop = celebrating, bored = sleepy.
 const ARMS = { idle: [30, -30], talk: [30, -30], wave: [30, -145], point: [30, -95], hop: [145, -145], bored: [20, -20] };
-const LIMBS = (pose = 'idle') => { const [l, r] = ARMS[pose] || ARMS.idle; return `${LEG(160, 10)}${LEG(275, -10)}${ARM('L', l)}${ARM('R', r)}`; };
+const LIMBS = (pose = 'idle') => { const [l, r] = ARMS[pose] || ARMS.idle; const x = stanSeason() === 'christmas'; return `${x ? JANDALS : ''}${LEG(160, 10)}${LEG(275, -10)}${x ? JANDAL_STRAPS : ''}${ARM('L', l)}${ARM('R', r)}`; };
 
 const BODY = (pose) => `
   <ellipse class="st-floor" cx="218" cy="430" rx="120" ry="9" fill="${CY}" opacity=".3"/>

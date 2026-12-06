@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-06-christmas-stan', date: '2026-12-06', for: ['all'], title: 'Stan’s dressed for Christmas',
+    what: 'From now until Boxing Day Stan wears a Santa cap, a pōhutukawa flower and jandals. They come off by themselves on 27 December. Alf, Simon and Ollie are dressed up too.',
+    why: 'Mike’s idea: the family’s helpers dress up for the seasons, Kiwi summer style.',
+    say: "Meri Kirihimete! Jandals on, runs done, Christmas mode on. I'm wearing my Santa cap until Boxing Day. Santa does one big run a year. I do one every day. Respect, mate." },
   { id: '2026-11-30-new-start-street', date: '2026-11-30', for: ['driver'], title: 'New starts go with their street',
     what: 'A brand-new address on the sheet now shows next to the nearest house on its own street, not after whatever came before it on the sheet. If it still looks wrong, drag it once and Stan remembers.',
     why: '7 Masefield Street turned up after 59 Sale Street on Run 6.',
