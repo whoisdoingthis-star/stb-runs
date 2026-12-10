@@ -1,9 +1,11 @@
 name: Fetch tomorrow's run sheets
 
-# Every 15 minutes from 06:05 to 08:50 UTC = 19:05-21:50 in NZ summer (NZDT)
-# and 18:05-20:50 in NZ winter (NZST). The script itself only acts between
-# 19:00 and 22:00 NZ time and stops once tomorrow's runs are loaded, so most
-# of these runs finish in seconds.
+# Main trigger (decision 0092): Supabase's own scheduler (pg_cron ->
+# run_sheet_tick() -> refetch function) starts this job every 15 minutes from
+# 19:05 to 05:00 NZ until tomorrow's runs are in, with scheduled=true. GitHub's
+# own schedule below is kept only as a backup: it skipped most of its runs in
+# Dec 2026 (none at all on 10 Dec). The script only acts between 19:00 and
+# 22:00 NZ on GitHub's schedule and stops once the runs are loaded.
 on:
   schedule:
     - cron: '5,20,35,50 6-8 * * *'
@@ -16,6 +18,10 @@ on:
         description: 'Dry run (download and check, but do not save)'
         type: boolean
         default: false
+      scheduled:
+        description: 'Started by Supabase''s scheduler (not forced: skips if already loaded, waits instead of failing)'
+        required: false
+        default: 'false'
 
 concurrency:
   group: fetch-run-sheets
@@ -32,7 +38,9 @@ jobs:
       SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
       TARGET_DATE: ${{ inputs.target_date }}
-      FORCE: ${{ github.event_name == 'workflow_dispatch' }}
+      FORCE: ${{ github.event_name == 'workflow_dispatch' && github.event.inputs.scheduled != 'true' }}
+      SCHEDULED: ${{ github.event.inputs.scheduled == 'true' }}
+      STARTED_BY: ${{ github.event_name == 'schedule' && 'github' || (github.event.inputs.scheduled == 'true' && 'supabase' || 'button') }}
       DRY_RUN: ${{ inputs.dry_run }}
     steps:
       - uses: actions/checkout@v4

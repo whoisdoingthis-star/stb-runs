@@ -88,6 +88,9 @@ Some customers report non-delivery when the paper was delivered. Practice: photo
 - Later: **smart sequencing** that learns each driver's preferred order from when and where they tick ([roadmap](roadmap.md)). (Mike, 9 Nov 2026)
 - GPS on each tap is for working out a better order later, **not** proof of delivery. (Mike, 7 Nov 2026)
 
+## Run sheets every evening (Mike, 11 Dec 2026)
+Stan tries to get tomorrow's run sheets every 15 minutes from 7:05pm until all five runs are in, and keeps retrying until 5am. If they still aren't in at 9:30pm, Mike is told (a notice on Stan's board, and an email from GitHub); if they land later, Stan says all clear. — `run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md)
+
 ## Which day "Get Runs" means
 Before midday NZ: today's runs (being delivered this morning). After midday: tomorrow's. The date can be changed. (Decided 8 Nov 2026)
 

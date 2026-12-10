@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-11-fetch-watch', date: '2026-12-11', for: ['dispatcher'], title: 'Run sheets: Stan keeps trying, and tells you',
+    what: 'Stan now gets tomorrow’s run sheets every 15 minutes from 7:05pm and keeps trying until all five runs are in, or 5am. If they still aren’t in by 9:30pm, you get a notice here and an email from GitHub. If they come in later, Stan says all clear.',
+    why: 'Friday’s runs never loaded: GitHub’s timer had been skipping the evening fetch, and nobody was told.',
+    say: "Friday's sheets went missing because GitHub's timer kept skipping me. Now Supabase wakes me every fifteen minutes from seven o'clock, and I keep going until all five runs are in. If they're not in by half past nine, you'll hear about it." },
   { id: '2026-12-06-christmas-stan', date: '2026-12-06', for: ['all'], title: 'Stan’s dressed for Christmas',
     what: 'From now until Boxing Day Stan wears a Santa cap, a pōhutukawa flower and jandals. They come off by themselves on 27 December. Alf, Simon and Ollie are dressed up too.',
     why: 'Mike’s idea: the family’s helpers dress up for the seasons, Kiwi summer style.',

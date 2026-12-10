@@ -2,7 +2,8 @@
 
 ## The runs aren't there in the morning
 1. Open the app → **Get Runs** (date = today). Wait 3 minutes.
-2. Still nothing: GitHub → **Actions → Fetch tomorrow's run sheets** → the latest run. The summary says what happened.
+2. Still nothing: see what each try said, in Supabase: `select * from fetch_attempts where delivery_date = current_date order by at desc;` (Stan's 9:30pm notice quotes the latest). Then GitHub → **Actions → Fetch tomorrow's run sheets** → the latest run; the summary says what happened.
+   - *No tries at all*: is the scheduler on? `select * from cron.job where jobname = 'run-sheet-fetch';` and `select * from cron.job_run_details order by start_time desc limit 5;` ([0092](decisions/0092-fetch-triggered-by-supabase.md)).
    - *Totals don't match*: the sheet is wrong or the layout changed. Download the PDF from RouteSmart, **Manually upload runsheet**, read the warnings, and save anyway only if you're satisfied.
    - *Sign-in failed*: check the RouteSmart password (see below). A screenshot is attached under **Artifacts**.
    - *Job didn't run at all*: GitHub pauses schedules after 60 days without activity; re-enable the workflow on the Actions page.

@@ -2770,3 +2770,114 @@ do $$ begin
       public.bridge__job_note() from anon, authenticated;
   end if;
 end $$;
+
+-- ---- Run-sheet fetch triggered by Supabase, with alerts (Mike, 11 Dec 2026; docs/decisions/0092-fetch-triggered-by-supabase.md) ----
+-- GitHub's own schedule skipped most evening fetches (none at all on 10 Dec), so
+-- Supabase's scheduler now starts the fetch every 15 minutes from 19:05 until
+-- 05:00 NZ until tomorrow's five runs are in, alerts Mike at 21:30 if they
+-- aren't, and posts an all-clear if they land later.
+-- Needs one vault secret, created once by hand (never in this file):
+--   select vault.create_secret(encode(extensions.gen_random_bytes(24), 'hex'), 'run_sheet_cron_key');
+do $$ begin
+  create extension if not exists pg_cron;
+  create extension if not exists pg_net;
+exception when others then null; -- not available in the local test database
+end $$;
+
+create table if not exists public.fetch_attempts (
+  id            bigserial primary key,
+  delivery_date date not null,
+  at            timestamptz not null default now(),
+  source        text not null,   -- supabase | github | button (who started it) or tick (Supabase's own bookkeeping)
+  outcome       text not null,   -- dispatched | loaded | not_ready | check_by_hand | error | alert | all_clear | dispatch_failed
+  detail        text
+);
+create index if not exists fetch_attempts_day on public.fetch_attempts (delivery_date, at desc);
+alter table public.fetch_attempts enable row level security;
+drop policy if exists fetch_attempts_read on public.fetch_attempts;
+create policy fetch_attempts_read on public.fetch_attempts for select to authenticated using (public.is_member());
+
+-- The refetch function asks this whether a scheduler call is genuine, so the key never leaves the database.
+create or replace function public.run_sheet_cron_key_ok(k text) returns boolean
+language plpgsql stable security definer set search_path = public, vault as $$
+begin
+  return coalesce(k, '') <> '' and exists (select 1 from vault.decrypted_secrets where name = 'run_sheet_cron_key' and decrypted_secret = k);
+end $$;
+
+create or replace function public.run_sheet_call(p_date date, p_kind text, p_reason text default null) returns bigint
+language plpgsql security definer set search_path = public, vault, net as $$
+declare k text;
+begin
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'run_sheet_cron_key';
+  if k is null then raise exception 'vault secret run_sheet_cron_key is missing'; end if;
+  return net.http_post(
+    url := 'https://oqeodnonztzesiingrnt.supabase.co/functions/v1/refetch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-key', k),
+    body := jsonb_build_object('date', p_date, 'kind', p_kind, 'reason', p_reason),
+    timeout_milliseconds := 10000);
+end $$;
+
+create or replace function public.run_sheet_tick() returns text
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  nz timestamp := now() at time zone 'Pacific/Auckland';
+  h int := extract(hour from nz);
+  d date;
+  routes text[] := array['HOWICK06','HOWICK08','HOWICK10','HOWICK11','HOWICK13'];
+  have int;
+  last_word text;
+begin
+  if h >= 19 then d := nz::date + 1;          -- evening: tomorrow's runs (finalised in RouteSmart by 19:00)
+  elsif h < 5 then d := nz::date;             -- small hours: today's runs, still worth getting
+  else return 'outside 19:00-05:00 NZ';
+  end if;
+  if nz::time < time '19:05' and h = 19 then return 'waiting for 19:05'; end if;
+
+  select count(distinct route) into have from runs where delivery_date = d and source = 'auto' and route = any(routes);
+  if have = array_length(routes, 1) then
+    -- Landed after an alert: say so, once.
+    if exists (select 1 from fetch_attempts where delivery_date = d and outcome = 'alert')
+       and not exists (select 1 from fetch_attempts where delivery_date = d and outcome = 'all_clear') then
+      insert into fetch_attempts (delivery_date, source, outcome, detail) values (d, 'tick', 'all_clear', 'all runs loaded');
+      insert into notices (id, user_id, from_name, body, to_names, expires_at)
+      values (gen_random_uuid(), (select u.id from auth.users u join members m on lower(m.email) = lower(u.email) where m.display_name = 'Mike' limit 1), 'Stan', format('All clear: the run sheets for %s came in after all (%s). No need to tap Get Runs.',
+              to_char(d, 'Dy DD Mon'), to_char(nz, 'HH12:MIam')), array['Mike'], (d + 1)::timestamp at time zone 'Pacific/Auckland');
+    end if;
+    return format('%s: all %s runs loaded', d, have);
+  end if;
+
+  perform run_sheet_call(d, 'fetch');
+  insert into fetch_attempts (delivery_date, source, outcome, detail) values (d, 'tick', 'dispatched', format('%s of 5 runs loaded', have));
+
+  -- 21:30 or later and still not loaded: alert once (GitHub email + Stan's notice board), keep retrying.
+  if (h > 21 or (h = 21 and extract(minute from nz) >= 30) or h < 5)
+     and not exists (select 1 from fetch_attempts where delivery_date = d and outcome = 'alert') then
+    select detail into last_word from fetch_attempts
+      where delivery_date = d and source <> 'tick' order by at desc limit 1;
+    last_word := coalesce(last_word, 'the fetch hasn''t managed to run at all');
+    perform run_sheet_call(d, 'alert', last_word);
+    insert into fetch_attempts (delivery_date, source, outcome, detail) values (d, 'tick', 'alert', last_word);
+    insert into notices (id, user_id, from_name, body, to_names, expires_at)
+    values (gen_random_uuid(), (select u.id from auth.users u join members m on lower(m.email) = lower(u.email) where m.display_name = 'Mike' limit 1), 'Stan', format('Heads up: I still haven''t got the run sheets for %s (%s of 5 runs in). Last thing I heard: %s. I''ll keep trying every 15 minutes until 5am. To do it now, tap Get Runs and pick %s.',
+            to_char(d, 'Dy DD Mon'), have, last_word, to_char(d, 'DD Mon')), array['Mike'], (d + 1)::timestamp at time zone 'Pacific/Auckland');
+  end if;
+  return format('%s: %s of 5 loaded, fetch started', d, have);
+end $$;
+-- Server only: nobody signed in can call these.
+revoke execute on function public.run_sheet_cron_key_ok(text), public.run_sheet_call(date, text, text), public.run_sheet_tick() from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function public.run_sheet_cron_key_ok(text), public.run_sheet_call(date, text, text), public.run_sheet_tick() from anon, authenticated;
+  end if;
+  if exists (select 1 from pg_roles where rolname = 'service_role') then
+    grant execute on function public.run_sheet_cron_key_ok(text) to service_role;
+  end if;
+end $$;
+
+-- Every 15 minutes; run_sheet_tick() decides by NZ time (so daylight saving looks after itself).
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.unschedule('run-sheet-fetch') where exists (select 1 from cron.job where jobname = 'run-sheet-fetch');
+    perform cron.schedule('run-sheet-fetch', '5,20,35,50 * * * *', 'select public.run_sheet_tick()');
+  end if;
+end $$;

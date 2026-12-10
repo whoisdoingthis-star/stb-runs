@@ -1,0 +1,37 @@
+# Run sheets alert (decision 0092): Supabase's scheduler starts this when
+# tomorrow's runs still aren't loaded at 21:30 NZ. It fails on purpose, so
+# GitHub emails Mike ("Run failed: Run sheets alert"). Supabase keeps retrying
+# the fetch every 15 minutes until 05:00 and posts an all-clear on Stan's
+# notice board if the runs land later.
+name: Run sheets alert
+run-name: "Run sheets for ${{ inputs.target_date }} aren't loaded yet"
+on:
+  workflow_dispatch:
+    inputs:
+      target_date:
+        description: 'Delivery date that is missing'
+        required: true
+      reason:
+        description: 'Last thing the fetch said'
+        required: false
+permissions:
+  contents: read
+jobs:
+  alert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Say what's wrong
+        env:
+          TARGET_DATE: ${{ inputs.target_date }}
+          REASON: ${{ inputs.reason }}
+        run: |
+          {
+            echo "### Run sheets for $TARGET_DATE aren't loaded yet"
+            echo ""
+            echo "- Last thing the fetch said: ${REASON:-nothing, it hasn't managed to run}"
+            echo "- Stan keeps trying every 15 minutes until 5am. If they land, the notice board says so."
+            echo "- To do it now: open Stan, tap **Get Runs**, pick $TARGET_DATE. Or upload the PDF by hand."
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "::error title=Run sheets not loaded::Run sheets for $TARGET_DATE aren't loaded yet. ${REASON}"
+          exit 1

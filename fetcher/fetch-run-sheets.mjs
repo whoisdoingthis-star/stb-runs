@@ -17,6 +17,11 @@
 //   PDF_FILE=path  use a PDF on disk instead of downloading (testing)
 //   TARGET_DATE=YYYY-MM-DD  fetch a specific delivery date (default: tomorrow, NZ time)
 //   FORCE=1        ignore the 19:00-22:00 window and "already fetched"
+//   SCHEDULED=1    started by Supabase's scheduler (decision 0092): a sheet that
+//                  isn't ready or doesn't add up is logged and retried, never a failed job
+//
+// Every outcome is written to fetch_attempts, which run_sheet_tick() reads to
+// decide whether to alert Mike (decision 0092).
 
 import fs from 'fs';
 import path from 'path';
@@ -61,6 +66,12 @@ function targetDate() {
 
 const summary = [];
 const log = (...a) => { console.log(...a); summary.push(a.join(' ')); };
+let attemptSb = null; let attemptDay = null;
+async function recordAttempt(outcome, detail) {
+  if (!attemptSb || !attemptDay || flag('CHECK_ONLY')) return;
+  const { error } = await attemptSb.from('fetch_attempts').insert({ delivery_date: attemptDay, source: env('STARTED_BY', 'github'), outcome, detail: (detail || '').slice(0, 500) });
+  if (error) log(`(attempt not logged: ${error.message})`);
+}
 function finish(code, headline) {
   if (headline) log(headline);
   const f = process.env.GITHUB_STEP_SUMMARY;
@@ -192,6 +203,8 @@ const inWindow = now.h >= WINDOW.from && now.h < WINDOW.to;
 const lastChance = force || now.h > LAST_CHANCE.h || (now.h === LAST_CHANCE.h && now.m >= LAST_CHANCE.m);
 const sb = flag('DRY_RUN') ? null : await supabase();
 if (!flag('DRY_RUN') && !sb) finish(1, 'SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set');
+attemptSb = sb; attemptDay = day.iso;
+const scheduled = flag('SCHEDULED');
 
 log(`NZ time ${now.iso} ${String(now.h).padStart(2, '0')}:${String(now.m).padStart(2, '0')}; fetching for ${day.iso} (${day.dow})`);
 
@@ -229,10 +242,18 @@ try {
   }
 
   // A run whose totals don't match is never loaded automatically: load it by hand after checking.
-  if (bad.length) finish(1, `Not loaded, check by hand: ${bad.map((r) => `${r.route} (${r.checks.filter((c) => !c.ok).map((c) => `${c.label}: report ${c.expected}, sheet ${c.got}`).join('; ')})`).join(', ')}`);
+  if (bad.length) {
+    const why = `Not loaded, check by hand: ${bad.map((r) => `${r.route} (${r.checks.filter((c) => !c.ok).map((c) => `${c.label}: report ${c.expected}, sheet ${c.got}`).join('; ')})`).join(', ')}`;
+    await recordAttempt('check_by_hand', why);
+    // Supabase's scheduler tries again in 15 minutes and alerts Mike at 21:30 if it's still wrong.
+    finish(scheduled ? 0 : 1, why);
+  }
+  await recordAttempt('loaded', `${parsed.routes.length} run(s)`);
   finish(0, `Done: ${parsed.routes.length - bad.length} run(s) ready for ${day.iso}`);
 } catch (e) {
-  // Early in the evening a hiccup just waits for the next attempt; at the last attempt it fails, and GitHub emails you.
-  if (!lastChance) { log(`Will retry at the next attempt: ${e.message}`); finish(0); }
+  await recordAttempt(e.retry ? 'not_ready' : 'error', e.message);
+  // Supabase's scheduler retries every 15 minutes and does the alerting, so its jobs never fail.
+  // On GitHub's own schedule a hiccup waits for the next attempt; at the last attempt it fails, and GitHub emails you.
+  if (scheduled || !lastChance) { log(`Will retry at the next attempt: ${e.message}`); finish(0); }
   finish(1, `Failed: ${e.message}`);
 }
