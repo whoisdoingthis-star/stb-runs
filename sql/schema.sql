@@ -1302,7 +1302,7 @@ create table if not exists public.build_requests (
   branch       text,          -- where held work was kept
   run_url      text           -- the job on GitHub
 );
-comment on table public.build_requests is 'Voice builds queue (decision 0065). To ask for a build: insert into build_requests (request) values (''what Mike asked for, in his words, with enough context to build from''). Read status, summary and held_reason to report back. Never add a request that changes live records or spends money: those need Mike in the chat.';
+comment on table public.build_requests is 'Voice builds queue (decision 0065). To ask for a build: insert into build_requests (request) values (''what Mike asked for, in his words, with enough context to build from''). Read status, summary and held_reason to report back. Never add a request that changes live records or spends money: those need Mike in the chat, or, for live records and database changes only, Alf''s sign-off (decision 0093: Alf applies the database change first, then queues the request with requested_by ''Alf'' and an ALF SIGN-OFF section). Held and finished builds are posted to Alf as bridge notes tagged alf and stb. Spending stays with Mike.';
 alter table public.build_requests enable row level security;
 drop policy if exists build_requests_read on public.build_requests;
 create policy build_requests_read on public.build_requests for select to authenticated using (public.is_dispatcher());
