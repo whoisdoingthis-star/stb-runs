@@ -21,6 +21,17 @@ export function outcome({ held, built, checks, verdict }) {
   if (checks !== 'success') return 'failed';
   return verdict === 'publish' ? 'done' : 'held';
 }
+/** How the job posts to Alf on the bridge: bridge_notes only takes these sources, and bodies of up to 1000 characters. */
+export const ALF_NOTE = { p_kind: 'result', p_topics: ['alf', 'stb'], p_source: 'code', p_stated_by: 'voice build job' };
+/** The bridge note telling Alf how a build ended (decision 0093). Held or failed builds are for Alf to sign off. */
+export function alfNote({ id, status, summary, held_reason, branch, run_url }) {
+  // The reason is cut, not the ending, so the sign-off steps and the run link always fit; the full reason is in the queue.
+  const cut = (s) => (s.length > 550 ? `${s.slice(0, 540)}… (full reason in build_requests)` : s);
+  const what = status === 'done' ? `Voice build published: ${cut(summary || 'no summary')}`
+    : `FOR ALF: voice build ${status} (request ${id}). ${cut(held_reason || summary || 'No reason recorded.')}`
+      + (status === 'held' ? ' Alf can sign off open questions and database changes on Mike\'s behalf (decision 0093): rule on it, apply any database change, then queue it again as Alf with an ALF SIGN-OFF section. Spending and new keys go to Mike.' : '');
+  return [what, branch && `Branch: ${branch}.`, run_url && `Run: ${run_url}`].filter(Boolean).join(' ').slice(0, 1000);
+}
 
 const cmd = process.argv[2];
 if (cmd === 'next') {
@@ -50,4 +61,7 @@ if (cmd === 'next') {
   };
   const res = await rest(`build_requests?id=eq.${id}`, { method: 'PATCH', body: JSON.stringify(row) });
   console.log(`Request ${id}: ${row.status}${res.ok ? '' : ` (couldn't record it: ${res.status})`}`);
+  // Tell Alf how it ended, so a held build reaches someone who can sign it off without Mike carrying it (decision 0093).
+  const note = await rest('rpc/bridge_note', { method: 'POST', body: JSON.stringify({ ...ALF_NOTE, p_body: alfNote({ id, ...row }), p_ref: id }) });
+  console.log(note.ok ? 'Posted to Alf on the bridge.' : `Couldn't post to Alf: ${note.status}`);
 }

@@ -10,7 +10,7 @@ Mike has asked that Claude reviews these builds so he doesn't have to be asked. 
 
 ## Hold it if any of these is true
 - It does something other than, or noticeably more than, what was asked.
-- It needs the live database changed, touches live records, adds spending, or needs a new secret. (`sql/schema.sql` changed is a hold by itself: someone has to apply it live first.)
+- It needs the live database changed, touches live records, adds spending, or needs a new secret. (`sql/schema.sql` changed is a hold by itself: someone has to apply it live first. The one exception is [decision 0093](../../docs/decisions/0093-alf-signs-off-voice-builds.md): the request is from Alf, its `ALF SIGN-OFF` section says that SQL was already applied live, and the schema diff is no more than that SQL.)
 - It could stop a driver ticking, going on or off duty, or seeing their runs, and that isn't what was asked for.
 - A design decision was made and not recorded, or a recorded one doesn't say it was made on Mike's behalf.
 - The docs, changelog, *What's new* card, version bump or tests that `CONTRIBUTING.md` requires are missing, or the tests don't test the thing that changed.
