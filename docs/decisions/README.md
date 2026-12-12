@@ -96,6 +96,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0090 | [Build visibility: every session says on the bridge what it is building](0090-build-visibility.md) | 2026-12-05 | Accepted |
 | 0091 | [Seasonal costumes: Stan dresses up with the Fellowship, starting with a Kiwi summer Christmas](0091-seasonal-costumes.md) | 2026-12-06 | Accepted |
 | 0092 | [Run-sheet fetch triggered by Supabase, retried until it works, with alerts](0092-fetch-triggered-by-supabase.md) | 2026-12-11 | Accepted |
+| 0093 | [The routing service moved to api.heigit.org](0093-heigit-address-change.md) | 2026-12-12 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

@@ -42,6 +42,7 @@ Turn-by-turn for the Driver Assistant ([decision 0019](decisions/0019-driver-ass
 1. Sign up at **https://account.heigit.org** (OpenRouteService) and create a free **Standard** API key (2,000 directions a day).
 2. Supabase **Edge Functions → Secrets**: add `ORS_API_KEY` = that key.
 3. Supabase **Edge Functions → Deploy a new function → Via editor**, name `route`, paste `supabase/functions/route/index.ts`, deploy (done 12 Nov 2026; redeploy the same way after changing the file). If calls fail with "Invalid JWT", turn off *Verify JWT with legacy secret* on it (it checks membership itself).
+   The service is at `api.heigit.org` (the old `api.openrouteservice.org` was shut off on 28 Sep 2026, [decision 0093](decisions/0093-heigit-address-change.md)); the key is the same.
 4. Check: open a run on a phone, tap **Stan**, drive (or walk) away from the next stop: Stan's lights go blue, he says **Turn by turn**, and the panel says "Turn left onto …" rather than only a distance. Amber (**Pointing the way**) means routing isn't working yet.
 
 Also set **the depot** once in Dispatch (Overview → Depot), so phones can say "You're at the depot" ([decision 0020](decisions/0020-on-duty-and-shifts.md)). Done 12 Nov 2026.

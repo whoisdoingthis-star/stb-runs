@@ -15,7 +15,8 @@
 
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const ORS = 'https://api.openrouteservice.org';
+// HeiGIT shut api.openrouteservice.org off on 28 Sep 2026 (HTTP 410); same service and key, new address (decision 0093).
+const ORS = 'https://api.heigit.org';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -45,7 +46,7 @@ Deno.serve(async (req) => {
 
     if (typeof body.geocode === 'string') {
       const text = body.geocode.slice(0, 120);
-      const u = `${ORS}/geocode/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}&boundary.country=NZ&size=1&layers=address`;
+      const u = `${ORS}/pelias/v1/search?api_key=${encodeURIComponent(key)}&text=${encodeURIComponent(text)}&boundary.country=NZ&size=1&layers=address`;
       const r = await fetch(u);
       if (!r.ok) return reply(r.status, { error: `Geocoding failed (${r.status}).` });
       const f = (await r.json()).features?.[0];
@@ -57,7 +58,7 @@ Deno.serve(async (req) => {
     if (Array.isArray(body.through)) {
       const pts = body.through;
       if (pts.length < 2 || pts.length > 50 || !pts.every(inNZ)) return reply(400, { error: 'through must be 2 to 50 [lng, lat] points in New Zealand.' });
-      const r = await fetch(`${ORS}/v2/directions/driving-car/geojson`, {
+      const r = await fetch(`${ORS}/openrouteservice/v2/directions/driving-car/geojson`, {
         method: 'POST',
         headers: { Authorization: key, 'Content-Type': 'application/json', Accept: 'application/geo+json' },
         body: JSON.stringify({ coordinates: pts, instructions: false, units: 'm', radiuses: pts.map(() => 200) }),
@@ -71,7 +72,7 @@ Deno.serve(async (req) => {
     }
 
     if (!inNZ(body.from) || !inNZ(body.to)) return reply(400, { error: 'from and to must be [lng, lat] in New Zealand.' });
-    const r = await fetch(`${ORS}/v2/directions/driving-car/geojson`, {
+    const r = await fetch(`${ORS}/openrouteservice/v2/directions/driving-car/geojson`, {
       method: 'POST',
       headers: { Authorization: key, 'Content-Type': 'application/json', Accept: 'application/geo+json' },
       body: JSON.stringify({ coordinates: [body.from, body.to], instructions: true, language: 'en', units: 'm' }),

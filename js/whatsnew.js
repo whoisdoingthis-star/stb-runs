@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-12-directions-back', date: '2026-12-12', for: ['driver'], title: 'Stan’s turn-by-turn directions are back',
+    what: 'Since late September the mapping service Stan uses had moved and he could only show an arrow and a distance. He can find the road again, so turns are shown, and kilometres on a run can be worked out along the road.',
+    why: 'The mapping service changed its address and Stan was still knocking on the old door.',
+    say: "Good news. The mapping people moved house back in September and I was still knocking on the old door. I've got the new address, so turn by turn directions are back." },
   { id: '2026-12-11-fetch-watch', date: '2026-12-11', for: ['dispatcher'], title: 'Run sheets: Stan keeps trying, and tells you',
     what: 'Stan now gets tomorrow’s run sheets every 15 minutes from 7:05pm and keeps trying until all five runs are in, or 5am. If they still aren’t in by 9:30pm, you get a notice here and an email from GitHub. If they come in later, Stan says all clear.',
     why: 'Friday’s runs never loaded: GitHub’s timer had been skipping the evening fetch, and nobody was told.',
