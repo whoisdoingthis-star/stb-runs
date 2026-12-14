@@ -21,7 +21,7 @@ Neither builder could tell where to write its hold or summary, because the file 
    - **Held and failed lane jobs are his first stop.** He re-queues them with `requested_by = 'Alf'`, adding what the builder said was missing, or splits them as the builder suggests. Allows stay as in 0086: tier 3 still needs Mike's Allow.
    - **Stuck jobs.** A lane job still queued two hours after it was allowed is reported to Mike, with the reason: the daily cap, quiet hours, a paused bridge, or GitHub's timer not firing. Alf cannot start GitHub runs himself. A session with GitHub access can, as on 15 Dec.
    - **Changes to the lane itself** (its tool lists, briefs and checks) go to Alf first, as a `FOR ALF` note with the pull request. He reviews them against the plan and the hard stops, and Mike merges.
-4. **The caps stay Mike's.** Only Mike raises `bridge_caps`. Alf may say a cap is in the way and suggest a figure.
+4. **Alf sets the daily caps from the work required** (Mike, 15 Dec: "Alf can decide based on work required"). He raises or lowers `bridge_caps` to fit the jobs actually queued and allowed, and posts a note saying why. On 15 Dec Mike's session raised the minutes cap from 300 to 360 for AC9542, and Alf decides from then on. Money is unchanged: the lane costs nothing extra (see Costs). If a cap would ever carry a cost, it goes back to Mike.
 
 ## Not chosen
 - **Give the builders all of git:** a builder could rewrite history or reach the network. Merge, show and branch are enough to build on an earlier step.
