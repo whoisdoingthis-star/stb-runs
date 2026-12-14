@@ -71,6 +71,8 @@ jobs:
           fi
 
       # Claude gets the job, the repository and these tools only: no database key, no push, no Google, no mail.
+      # Ollie and Simon may also merge branches already fetched (fetch-depth 0), to build on an earlier step (decision 0094).
+      # The hold and summary paths go in the prompt, as the builder has no shell command that reads an environment variable.
       # A watcher checks the bridge every minute and stops Claude if the job is cancelled or the bridge is paused.
       - name: Do the job
         id: claude
@@ -78,10 +80,10 @@ jobs:
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
           if [ "${{ steps.next.outputs.lane }}" = simon ]; then
-            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(node dashboard/build.js*),Bash(npx esbuild:*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
+            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(node dashboard/build.js*),Bash(npx esbuild:*),Bash(git merge:*),Bash(git show:*),Bash(git branch:*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
             mode="--permission-mode acceptEdits"
           elif [ "${{ steps.next.outputs.lane }}" = ollie ]; then
-            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(bash build.sh),Bash(npx esbuild:*),Bash(node tests/*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
+            tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(bash build.sh),Bash(npx esbuild:*),Bash(node tests/*),Bash(git merge:*),Bash(git show:*),Bash(git branch:*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
             mode="--permission-mode acceptEdits"
           elif [ "${{ steps.next.outputs.mode }}" = repo ]; then
             tools="Read,Edit,Write,Glob,Grep,WebFetch,WebSearch,Bash(npm run check),Bash(npm run check:push),Bash(npm test),Bash(node test/*),Bash(node tools/check-docs.mjs*),Bash(git add:*),Bash(git commit:*),Bash(git status),Bash(git diff:*),Bash(git log:*),Bash(ls:*)"
@@ -91,7 +93,7 @@ jobs:
             mode=""
           fi
           timeout "${{ steps.next.outputs.minutes }}m" npx -y @anthropic-ai/claude-code \
-            -p "Read $GITHUB_WORKSPACE/bridge-job/brief.md and do exactly what it says. The job is in $JOB_FILE." \
+            -p "Read $GITHUB_WORKSPACE/bridge-job/brief.md and do exactly what it says. The job is in $JOB_FILE. HOLD_FILE is $HOLD_FILE and SUMMARY_FILE is $SUMMARY_FILE." \
             --add-dir "$GITHUB_WORKSPACE/bridge-job" --max-turns "${{ steps.next.outputs.turns }}" $mode --allowedTools "$tools" --output-format json \
             > "$CLAUDE_OUT" 2> "$GITHUB_WORKSPACE/bridge-job/claude.err" &
           pid=$!
