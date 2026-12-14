@@ -10,6 +10,9 @@
 //      (run_sheet_cron_key_ok), so the key never leaves Supabase. kind 'fetch'
 //      starts a normal (not forced) fetch; kind 'alert' starts the
 //      "Run sheets alert" job, which fails on purpose so GitHub emails Mike.
+//   3. The bridge (decision 0095): bridge_lane_kick() sends kind 'lane', with the
+//      same key, when a cloud-lane job is ready. That starts the "Bridge cloud
+//      lane" workflow once.
 //
 // Deployed with "Verify JWT" off: the cron call has no login. Button calls are
 // still checked below (a valid login that is on the family list).
@@ -23,6 +26,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 const REPO = Deno.env.get('GITHUB_REPO') ?? 'whoisdoingthis-star/stb-runs';
 const FETCH = 'fetch-run-sheets.yml';
 const ALERT = 'fetch-alert.yml';
+const LANE = 'cloud-lane.yml';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -60,6 +64,12 @@ Deno.serve(async (req) => {
     if (cronKey) {
       const { data: ok } = await admin.rpc('run_sheet_cron_key_ok', { k: cronKey });
       if (ok !== true) return reply(403, { error: 'Bad cron key.' });
+      // kind 'lane' (decision 0095): the bridge has a cloud-lane job ready, so start one lane run. Never forced: the
+      // runner keeps its own quiet hours, caps and kill switch.
+      if (body.kind === 'lane') {
+        const failLane = await dispatch(LANE, { force: 'false' });
+        return failLane ?? reply(200, { ok: true, kind: 'lane' });
+      }
       if (!isDate(body.date)) return reply(400, { error: 'date is required.' });
       const fail = body.kind === 'alert'
         ? await dispatch(ALERT, { target_date: body.date, reason: String(body.reason ?? '').slice(0, 300) })
