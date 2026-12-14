@@ -97,8 +97,8 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0091 | [Seasonal costumes: Stan dresses up with the Fellowship, starting with a Kiwi summer Christmas](0091-seasonal-costumes.md) | 2026-12-06 | Accepted |
 | 0092 | [Run-sheet fetch triggered by Supabase, retried until it works, with alerts](0092-fetch-triggered-by-supabase.md) | 2026-12-11 | Accepted |
 | 0093 | [Alf can sign off held voice builds on Mike's behalf](0093-alf-signs-off-voice-builds.md) | 2026-12-11 | Accepted |
-| 0094 | [Lane builders can merge branches, and Alf keeps the cloud lane running](0094-lane-builders-merge-alf-keeps-lane-running.md) | 2026-12-15 | Proposed |
-| 0095 | [Supabase starts the bridge's cloud lane when a job is ready](0095-lane-started-by-events.md) | 2026-12-15 | Proposed |
+| 0094 | [Lane builders can merge branches, and Alf keeps the cloud lane running](0094-lane-builders-merge-alf-keeps-lane-running.md) | 2026-12-15 | Accepted |
+| 0095 | [Supabase starts the bridge's cloud lane when a job is ready](0095-lane-started-by-events.md) | 2026-12-15 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

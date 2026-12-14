@@ -1,7 +1,7 @@
 # 0095. Supabase starts the bridge's cloud lane when a job is ready
 
 - **Date:** 2026-12-15
-- **Status:** Proposed. Alf reviews and decides on changes and go-live (Mike, 15 Dec 2026).
+- **Status:** Accepted. Alf approved it with one change (a ceiling of 40 requests a day) and ruled go-live now, 15 Dec 2026 (note 1b9e0d01), under Mike's delegation (cce990ef).
 - **Stated by:** Mike, 15 Dec 2026, in a Claude Code chat. He asked for an alternative to GitHub's timer, preferably event based. Offered this design, he said: "Yep build event trigger, have Alf review and consult, then Alf can decide on any changes or build". Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
@@ -18,6 +18,7 @@ GitHub's timed schedules are best effort. Starting a workflow on request is reli
    - `bridge_lane_ready()` copies the claim rules (paused, caps, tier 3 allowed, nothing already running in that lane) so that it doesn't send pointless requests. `bridge_claim_build` remains the only judge.
    - No request is sent from 1 am to 8 am NZ.
    - No new request is sent while an earlier one hasn't yet claimed a job, for up to 10 minutes.
+   - At most 40 requests are sent a NZ day (Alf's change, 15 Dec), so a loop can't eat GitHub Actions minutes. Over it, the skip is logged and the sweep waits for the next day.
 4. **The same pipe as 0092.** `bridge_lane_kick()` calls the `refetch` function with the vault key `run_sheet_cron_key`. The function has a new `kind: 'lane'`, which starts `cloud-lane.yml`, never forced, with the existing `GITHUB_DISPATCH_TOKEN`. No new secret.
 5. **Every request is logged** in `bridge_lane_kicks`: why it was sent, for which job, the `pg_net` request id, and whether it was sent or skipped. Alf can see whether the lane was asked for and when.
 6. **GitHub's hourly timer stays** as a last backup. Alf's 2-hour stuck-job rule ([0094](0094-lane-builders-merge-alf-keeps-lane-running.md)) is unchanged.

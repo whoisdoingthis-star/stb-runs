@@ -2928,6 +2928,12 @@ begin
     insert into public.bridge_lane_kicks (reason, job_code, outcome) values (p_reason, p_code, 'skipped: quiet hours');
     return 'skipped: quiet hours';
   end if;
+  -- Alf's ceiling (15 Dec): at most 40 requests a NZ day, so a loop can't eat GitHub Actions minutes.
+  if (select count(*) from public.bridge_lane_kicks
+       where outcome = 'sent' and at >= (date_trunc('day', now() at time zone 'Pacific/Auckland') at time zone 'Pacific/Auckland')) >= 40 then
+    insert into public.bridge_lane_kicks (reason, job_code, outcome) values (p_reason, p_code, 'skipped: 40 a day reached');
+    return 'skipped: 40 a day reached';
+  end if;
   select max(l.at) into last_claim from public.bridge_job_log l where l.event = 'claimed';
   if exists (select 1 from public.bridge_lane_kicks
               where outcome = 'sent' and at > greatest(coalesce(last_claim, '-infinity'), now() - interval '10 minutes')) then

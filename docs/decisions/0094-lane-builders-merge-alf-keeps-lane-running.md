@@ -1,7 +1,7 @@
 # 0094. Lane builders can merge branches, and Alf keeps the cloud lane running
 
 - **Date:** 2026-12-15
-- **Status:** Proposed (Mike said yes on 15 Dec 2026 in a Claude Code chat; reviewed by Alf before merge)
+- **Status:** Accepted (Mike said yes on 15 Dec 2026 in a Claude Code chat; Alf approved, note 61d1f36b; merged in #12)
 - **Stated by:** Mike, 15 Dec 2026. After three allowed jobs produced nothing, he was asked whether to add `git merge` to the Ollie and Simon builders and re-queue the jobs. He said: "Yes please, but incorporate Alf into this process, as its his remit to keep the show running". Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
