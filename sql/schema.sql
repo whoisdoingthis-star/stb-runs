@@ -2881,3 +2881,116 @@ do $$ begin
     perform cron.schedule('run-sheet-fetch', '5,20,35,50 * * * *', 'select public.run_sheet_tick()');
   end if;
 end $$;
+
+-- Bridge cloud lane, started by events (decision 0095) -----------------------------------------------------------------
+-- GitHub's hourly timer for the lane is unreliable (on 14-15 Dec it went 13 hours without firing). Starting a workflow on
+-- request is reliable, so the database asks for a run when a lane job becomes ready, again when one finishes and another
+-- is waiting, and every 15 minutes as a safety sweep. The request goes through the refetch function (0092) with the same
+-- vault key and GitHub token. The runner still decides everything: claim rules, caps, quiet hours and the kill switch.
+create table if not exists public.bridge_lane_kicks (
+  id         bigserial primary key,
+  at         timestamptz not null default now(),
+  reason     text not null,          -- ready / chain / sweep / trigger
+  job_code   text,
+  request_id bigint,                 -- pg_net request id, to look up net._http_response
+  outcome    text not null           -- sent / skipped: ... / error: ...
+);
+alter table public.bridge_lane_kicks enable row level security;
+create index if not exists bridge_lane_kicks_at_idx on public.bridge_lane_kicks (at desc);
+
+-- Could the runner claim a lane job right now? Mirrors bridge_claim_build: not paused, under the caps, tier 3 allowed,
+-- nothing already running in that lane.
+create or replace function public.bridge_lane_ready() returns boolean
+language plpgsql stable security definer set search_path = public as $$
+declare c public.bridge_control; t record;
+begin
+  select * into c from public.bridge_control where id = 1;
+  if c.paused then return false; end if;
+  select * into t from public.bridge__today();
+  if t.jobs >= c.max_jobs_per_day then return false; end if;
+  return exists (
+    select 1 from public.bridge_jobs j
+     where j.status = 'queued' and j.runs_on in ('cloud', 'stan', 'ollie', 'simon')
+       and (j.tier is distinct from 3 or j.allowed_at is not null)
+       and t.minutes + j.max_minutes <= c.max_minutes_per_day
+       and not exists (select 1 from public.bridge_jobs r where r.status = 'running' and r.runs_on = j.runs_on));
+end $$;
+
+-- Ask GitHub for one lane run. Skips during the paper runs (1 am to 8 am NZ) and while an earlier request has not yet
+-- claimed a job (for up to 10 minutes), so a burst of changes starts one run, not ten.
+create or replace function public.bridge_lane_kick(p_reason text, p_code text default null) returns text
+language plpgsql security definer set search_path = public, vault, net as $$
+declare
+  h int := extract(hour from now() at time zone 'Pacific/Auckland');
+  k text; rid bigint; last_claim timestamptz;
+begin
+  if h >= 1 and h < 8 then
+    insert into public.bridge_lane_kicks (reason, job_code, outcome) values (p_reason, p_code, 'skipped: quiet hours');
+    return 'skipped: quiet hours';
+  end if;
+  select max(l.at) into last_claim from public.bridge_job_log l where l.event = 'claimed';
+  if exists (select 1 from public.bridge_lane_kicks
+              where outcome = 'sent' and at > greatest(coalesce(last_claim, '-infinity'), now() - interval '10 minutes')) then
+    insert into public.bridge_lane_kicks (reason, job_code, outcome) values (p_reason, p_code, 'skipped: a run is already on its way');
+    return 'skipped: a run is already on its way';
+  end if;
+  select decrypted_secret into k from vault.decrypted_secrets where name = 'run_sheet_cron_key';
+  if k is null then
+    insert into public.bridge_lane_kicks (reason, job_code, outcome) values (p_reason, p_code, 'error: vault secret run_sheet_cron_key is missing');
+    return 'error: no key';
+  end if;
+  rid := net.http_post(
+    url := 'https://oqeodnonztzesiingrnt.supabase.co/functions/v1/refetch',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'x-cron-key', k),
+    body := jsonb_build_object('kind', 'lane', 'reason', p_reason, 'code', p_code),
+    timeout_milliseconds := 10000);
+  insert into public.bridge_lane_kicks (reason, job_code, request_id, outcome) values (p_reason, p_code, rid, 'sent');
+  return 'sent';
+end $$;
+
+-- The event: a lane job becomes ready (queued and, if tier 3, allowed), or a lane job stops running. Never blocks the
+-- change itself: any error is logged in bridge_lane_kicks and the sweep tries again.
+create or replace function public.bridge_lane_on_change() returns trigger
+language plpgsql security definer set search_path = public as $$
+begin
+  begin
+    if new.runs_on in ('cloud', 'stan', 'ollie', 'simon') and new.status = 'queued'
+       and (new.tier is distinct from 3 or new.allowed_at is not null)
+       and (tg_op = 'INSERT' or old.status is distinct from 'queued' or (old.allowed_at is null and new.allowed_at is not null)) then
+      if public.bridge_lane_ready() then perform public.bridge_lane_kick('ready', new.code); end if;
+    elsif tg_op = 'UPDATE' and old.status = 'running' and new.status <> 'running'
+       and old.runs_on in ('cloud', 'stan', 'ollie', 'simon') then
+      if public.bridge_lane_ready() then perform public.bridge_lane_kick('chain', new.code); end if;
+    end if;
+  exception when others then
+    insert into public.bridge_lane_kicks (reason, job_code, outcome) values ('trigger', new.code, 'error: ' || left(sqlerrm, 200));
+  end;
+  return new;
+end $$;
+drop trigger if exists bridge_lane_on_change on public.bridge_jobs;
+create trigger bridge_lane_on_change after insert or update of status, allowed_at on public.bridge_jobs
+  for each row execute function public.bridge_lane_on_change();
+
+-- The safety sweep: anything ready that no event started (a lost request, the end of quiet hours, a cap raised, the
+-- bridge un-paused) is started within 15 minutes.
+create or replace function public.bridge_lane_sweep() returns text
+language plpgsql security definer set search_path = public as $$
+begin
+  if not public.bridge_lane_ready() then return 'nothing ready'; end if;
+  return public.bridge_lane_kick('sweep');
+end $$;
+
+revoke execute on function public.bridge_lane_ready(), public.bridge_lane_kick(text, text), public.bridge_lane_sweep(), public.bridge_lane_on_change() from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function public.bridge_lane_ready(), public.bridge_lane_kick(text, text), public.bridge_lane_sweep(), public.bridge_lane_on_change() from anon, authenticated;
+    revoke all on public.bridge_lane_kicks from anon, authenticated;
+  end if;
+end $$;
+
+do $$ begin
+  if exists (select 1 from pg_namespace where nspname = 'cron') then
+    perform cron.unschedule('bridge-lane-sweep') where exists (select 1 from cron.job where jobname = 'bridge-lane-sweep');
+    perform cron.schedule('bridge-lane-sweep', '*/15 * * * *', 'select public.bridge_lane_sweep()');
+  end if;
+end $$;
