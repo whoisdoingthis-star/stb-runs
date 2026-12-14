@@ -313,6 +313,13 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('bridge: the rest waits until tomorrow, and the status says why', !(await claim()) && (await one(`select status from bridge_jobs where code=$1`, [code3])).status === 'queued');
   check('bridge: the wrong secret can’t checkpoint', (await one(`select bridge_checkpoint('lap','x',$1,'step') ok`, [jb.id])).ok === false);
   // ---- Phase 4: shared notes (decision 0076) ----
+  { // A voice build's outcome reaches Alf, even with the longest hold reason (decision 0093)
+    const { alfNote, ALF_NOTE } = await import('../tools/build-queue.mjs');
+    const body = alfNote({ id: 'r1', status: 'held', held_reason: 'x'.repeat(3000), run_url: 'https://x/run/1' });
+    const id = (await one(`select bridge_note($1, $2, $3, $4, $5, $6) id`, [ALF_NOTE.p_kind, ALF_NOTE.p_topics, body, ALF_NOTE.p_source, ALF_NOTE.p_stated_by, 'r1'])).id;
+    check('a held voice build is posted to Alf on the bridge, even with a long reason (0093)', !!id && (await one(`select topics from bridge_notes where id = $1`, [id])).topics.includes('alf'));
+    await db.query(`delete from bridge_notes where id = $1`, [id]); // keep the topic tests below exact
+  }
   const n1 = (await one(`select bridge_note('decision', array['STB',' stb '], 'Caps stay at 20 jobs and 300 minutes a day', 'voice') id`)).id;
   await one(`select bridge_note('status', array['cars'], 'Watching three EVs on Trade Me', 'schedule') id`);
   check('bridge: a note is stored with tidy topics', (await one(`select topics from bridge_notes where id=$1`, [n1])).topics.join() === 'stb');

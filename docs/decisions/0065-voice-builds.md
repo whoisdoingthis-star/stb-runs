@@ -1,7 +1,7 @@
 # 0065. Voice builds: asked for on a call, built by one Claude, reviewed by another
 
 - **Date:** 2026-11-23
-- **Status:** Accepted
+- **Status:** Accepted; from 11 Dec 2026 Alf can sign off Mike's exceptions ([0093](0093-alf-signs-off-voice-builds.md))
 
 ## Context
 Mike's ideas come while he is driving the runs, and a voice call with Claude can talk but cannot change code. On 23 Nov 2026 he asked: "can we create a solution that can allow us to build from code, from voice". Offered a design where risky things stop for his approval, he said: "I would actually defer to you to review rather than prompting me because you understand the framework and the plan and the context and what it is I'm trying to achieve… just keeping the decisions that you've made in the decision log so that we can review it later… we're preserving the source of truth and the change logs and the decision logs and the docs as code governance. It's a fairly robust system that we can wind back if we ever hit a snag." He agreed two exceptions where Claude still stops for him: anything that changes or deletes live records in the database, and anything that spends money beyond the caps already set.
