@@ -87,6 +87,12 @@ Cloud by default ([decision 0081](decisions/0081-cloud-lane-for-bridge-jobs.md),
 - **Alf sends a job:** `select bridge_dispatch('stan', 'title', 'what to do', 2, 'plan item: note id or decision', array['stb-decision']);`. Tier 1 plan or check, tier 2 in-plan build to a draft PR, tier 3 waits for Mike. Risky words raise it to tier 3 by themselves.
 - **Mike says yes to a tier 3 job:** `select bridge_allow('<code>');`, only on Mike's own words. **Look back:** `select * from bridge_dispatch_audit(14);`. **Stop everything:** `select bridge_pause(true);`.
 
+## Voice builds that sit queued ([decision 0102](decisions/0102-voice-builds-start-when-queued.md), proposed)
+GitHub's timer for **Voice builds** is unreliable (it ran three times in a day and a half), so Supabase starts it like the cloud lane ([0095](decisions/0095-lane-started-by-events.md)): when a request is queued, and from a 15-minute sweep for any request that has waited 15 minutes. Not from 1 am to 8 am NZ ([0065](decisions/0065-voice-builds.md)), not while a build is running, at most 40 a day.
+- **Going live (Alf decides, a session does it):** deploy the `refetch` function (it has a new `voice` kind); read `supabase/proposed-for-alf/0102-dry-run.sql` and run it (it rolls back); run `0102-voice-build-kick.sql`; copy it into `sql/schema.sql` and remove the proposed copy.
+- **Check it:** `select * from bridge_voice_kicks order by id desc limit 10;` (sent, or skipped with why), and `select public.bridge_voice_sweep();` (`nothing waiting`, or sent/skipped).
+- **Stop it:** `select cron.unschedule('bridge-voice-sweep'); drop trigger bridge_voice_on_insert on build_requests;` The workflow's own timer and the Run workflow button still work.
+
 ## Known open items
 - The end-of-day email needs a verified domain and a Resend key (above).
 - Rotate the Supabase secret key: it was shown in a screenshot during setup (8 Nov 2026). Kept for the proof of concept by choice.

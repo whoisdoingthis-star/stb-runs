@@ -100,6 +100,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0094 | [Lane builders can merge branches, and Alf keeps the cloud lane running](0094-lane-builders-merge-alf-keeps-lane-running.md) | 2026-12-15 | Accepted |
 | 0095 | [Supabase starts the bridge's cloud lane when a job is ready](0095-lane-started-by-events.md) | 2026-12-15 | Accepted |
 | 0096 | [Simon's lane check runs his build as CommonJS](0096-simon-build-runs-as-commonjs.md) | 2026-12-15 | Accepted |
+| 0102 | [Voice builds start when queued](0102-voice-builds-start-when-queued.md) | 2026-12-15 | Proposed |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

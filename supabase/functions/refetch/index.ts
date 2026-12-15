@@ -13,6 +13,8 @@
 //   3. The bridge (decision 0095): bridge_lane_kick() sends kind 'lane', with the
 //      same key, when a cloud-lane job is ready. That starts the "Bridge cloud
 //      lane" workflow once.
+//   4. Voice builds (decision 0102): bridge_voice_kick() sends kind 'voice', the same way, when a voice build is
+//      queued or has waited 15 minutes. That starts the "Voice builds" workflow once.
 //
 // Deployed with "Verify JWT" off: the cron call has no login. Button calls are
 // still checked below (a valid login that is on the family list).
@@ -27,6 +29,7 @@ const REPO = Deno.env.get('GITHUB_REPO') ?? 'whoisdoingthis-star/stb-runs';
 const FETCH = 'fetch-run-sheets.yml';
 const ALERT = 'fetch-alert.yml';
 const LANE = 'cloud-lane.yml';
+const VOICE = 'voice-build.yml';
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -69,6 +72,12 @@ Deno.serve(async (req) => {
       if (body.kind === 'lane') {
         const failLane = await dispatch(LANE, { force: 'false' });
         return failLane ?? reply(200, { ok: true, kind: 'lane' });
+      }
+      // kind 'voice' (decision 0102): a voice build is queued, or one has waited 15 minutes. Starts "Voice builds" once,
+      // never forced: the workflow keeps its own quiet hours (0065) and one-at-a-time rule.
+      if (body.kind === 'voice') {
+        const failVoice = await dispatch(VOICE, { force: 'false' });
+        return failVoice ?? reply(200, { ok: true, kind: 'voice' });
       }
       if (!isDate(body.date)) return reply(400, { error: 'date is required.' });
       const fail = body.kind === 'alert'
