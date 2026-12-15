@@ -1093,3 +1093,12 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .bags-tip { margin: 6px 0; }
 .news-idea { margin: 4px 0 8px; font-weight: 600; }
 .check-more { margin-top: 6px; }
+
+/* ===== The run header folds to one slim line (decision 0098); only when the "Slim header" setting is on ===== */
+.rh-slim { display: none; flex: 1; min-width: 0; align-items: center; gap: 8px; min-height: 44px; padding: 2px 6px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.rh-slim-txt { min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* wraps, never cut off: an alert at the end must stay readable */
+.rh-slim.alert .rh-slim-txt { color: var(--warn); }
+.rh-slim-badge { flex: none; border-radius: 999px; padding: 2px 8px; background: #ffc400; color: #1b1b1b; font-size: 13px; font-weight: 800; }
+.rh.slim .rh-slim { display: flex; }
+.rh.slim .rh-title, .rh.slim .rh-prog, .rh.slim .rh-fold { display: none; }
+.rh.slim + .check-slot { display: none; }   /* Stan's suggestions wait behind the line and badge until the header is opened */

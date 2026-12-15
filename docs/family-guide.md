@@ -73,8 +73,15 @@ Drivers only. The spare counts can be rough, but **the odometer must go in** bot
 2. **Your last delivery ends your shift.** When your last stop is ticked, you're put off duty by itself, and so are your helpers. You're then asked for the odometer and spares. If you close it, it comes back until it's done. The number can't be lower than the morning's.
 3. **No going off duty with stops still to do.** If you tap **Off duty** early, you must say **who is finishing them** (tap their name) or **why you can't carry on**. If you and someone else are sharing a run in two cars, the first to finish either hands over to the other, or stays on duty until the run's last stop is ticked.
 
+### The top of a run can fold up to save room
+**Mike is trying this first, on his own phone.** Everyone else still sees the top of the run as before. Once he's had a look it can be switched on for you too: **⚙ Settings → Slim header → On**.
+
+With it on, the top of a run is **one slim line**, like **Run 3 · 12/69 · GPS ok · My order**, so more stops fit on the screen. **Tap the line** to open everything that used to be there: the date, how many items, the finish time, the order switch and Stan's suggestions. It closes again by itself after 8 seconds, when you scroll, and when you tick a stop (or tap the run name to close it yourself).
+- **If something needs you, it stays on the line in orange**, even when it's folded: GPS lost, off or poor, ticks that haven't sent yet ("3 to send"), "Go on duty first", or an address Stan wants you to check for your current or next stop ("Stan: check 22 Marine Parade"). The odometer and location questions still pop up over the run as before.
+- **Stan's other suggestions** wait behind a small yellow badge with a 🔎 and a number. Tap the line or the badge to see them.
+
 ### Stan walks your run
-At the top of a run there's a little street with **Stan and his newspaper satchel**. Each time you tick a stop, the street moves along and he tosses a paper. By the end of the run he's walked the whole street. He only moves when you tick, and you can't tap him. Don't want him there? **⚙ Settings → Walking Stan → Hide**.
+At the top of a run there's a little street with **Stan and his newspaper satchel**, and he stays there even when the top is folded up. Each time you tick a stop, the street moves along and he tosses a paper. By the end of the run he's walked the whole street. He only moves when you tick, and you can't tap him. Don't want him there? **⚙ Settings → Walking Stan → Hide**.
 
 ### Sounds on a run
 - **Tick:** one soft note. Each tick is a step higher than the last, and it starts low again after a break, so a street of ticks sounds like you're getting somewhere.
