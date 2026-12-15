@@ -1,0 +1,22 @@
+import assert from 'node:assert/strict';
+import { coverPapers, coverStops, coverKm, coverFigures, coverProblems, driverPickList } from '../js/cover.js';
+let failed = 0;
+const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
+const lines = [{ line_key: 'a', qty: 2 }, { line_key: 'b', qty: 1 }, { line_key: 'c', qty: 3 }, { line_key: 'd', qty: 4 }];
+t('papers are the sum of qty on the covered lines', () => { assert.equal(coverPapers(lines), 10); assert.equal(coverPapers([]), 0); assert.equal(coverPapers([{ qty: null }, { qty: '2' }]), 2); });
+t('stops are the lines covered', () => assert.equal(coverStops(lines.slice(0, 3)), 3));
+t('km uses road km, and line km when the map gave none', () => { assert.equal(coverKm({ road_km: 12.5, line_km: 9 }, 4, 4), 12.5); assert.equal(coverKm({ road_km: null, line_km: 9 }, 4, 4), 9); });
+t('no km row, or no figure, gives no km', () => { assert.equal(coverKm(null, 4, 4), null); assert.equal(coverKm({ road_km: null, line_km: null }, 4, 4), null); });
+t('part of a run takes its share of the km by stops', () => assert.equal(coverKm({ road_km: 12, line_km: 9 }, 1, 4), 3));
+t('a whole run is not a part run', () => assert.deepEqual(coverFigures(lines, null, { road_km: 8, line_km: 6 }), { part_run: false, papers: 10, stops: 4, km: 8 }));
+t('choosing every stop is a whole run', () => assert.equal(coverFigures(lines, ['a', 'b', 'c', 'd'], null).part_run, false));
+t('choosing some stops is a part run with those stops’ papers', () => assert.deepEqual(coverFigures(lines, ['b', 'd'], { road_km: 10, line_km: 7 }), { part_run: true, papers: 5, stops: 2, km: 5 }));
+t('stops not on the run are ignored', () => assert.deepEqual(coverFigures(lines, ['a', 'zzz'], null), { part_run: true, papers: 2, stops: 1, km: null }));
+t('the date, run and original driver are required', () => {
+  assert.equal(coverProblems({}).length, 3);
+  assert.equal(coverProblems({ cover_date: '2026-12-16', route: 'R6', original_driver: '  ' }).length, 1);
+  assert.deepEqual(coverProblems({ cover_date: '2026-12-16', route: 'R6', original_driver: 'Mike', load_mode: 'own' }), []);
+  assert.equal(coverProblems({ cover_date: 'x', route: 'r', original_driver: 'm', load_mode: 'zip' }).length, 1);
+});
+t('the pick-list is names used before, most used first', () => assert.deepEqual(driverPickList([{ original_driver: 'Lisa' }, { original_driver: ' Mike ' }, { original_driver: 'Mike' }, { original_driver: '' }]), ['Mike', 'Lisa']));
+if (failed) { console.log(failed, 'failed'); process.exit(1); }
