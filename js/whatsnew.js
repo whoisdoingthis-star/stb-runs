@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-15-slim-run-header', date: '2026-12-15', for: ['driver', 'helper'], title: 'The top of a run folds up',
+    what: 'The top of a run is now one slim line, like “Run 3 · 12/69 · GPS ok · My order”, with Stan still walking underneath. Tap it to see the rest; it closes by itself after a few seconds, on scroll and on a tick. Stan’s suggestions wait behind a 🔎 badge. GPS trouble, unsent ticks or “Go on duty first” stay on the line in orange.',
+    why: 'Mike’s idea: the stops are what you need on screen, so the top gets out of the way.',
+    say: "The top of your run is now one slim line, so more stops fit. Tap it to open the lot. It closes itself when you scroll or tick. I'm still walking underneath, and if the GPS drops or ticks haven't sent, it stays on the line so you can't miss it." },
   { id: '2026-12-11-fetch-watch', date: '2026-12-11', for: ['dispatcher'], title: 'Run sheets: Stan keeps trying, and tells you',
     what: 'Stan now gets tomorrow’s run sheets every 15 minutes from 7:05pm and keeps trying until all five runs are in, or 5am. If they still aren’t in by 9:30pm, you get a notice here and an email from GitHub. If they come in later, Stan says all clear.',
     why: 'Friday’s runs never loaded: GitHub’s timer had been skipping the evening fetch, and nobody was told.',

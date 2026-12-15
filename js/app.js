@@ -13,6 +13,7 @@ import { Guide, parseOrs, stopNotes, showDistance } from './assistant.js';
 import { playSplash, soundOn, setSound, chimes } from './splash.js';
 import { findStrays, findSwaps, findTwins } from './strays.js';
 import { createStanWalk, walkOn, setWalk } from './stanwalk.js';
+import { slimLine, slimText, scrolledAway, FOLD_AFTER_MS } from './runhead.js';
 import { playSfx, unlockSfx, sfxOn, setSfx, nextTickStep, canDuck, musicMode, setMusicMode, holdMusic } from './sfx.js';
 import { stan, stanState, stanTalk, stanOn, setStan, stanSays, stbLogo } from './stan.js';
 import { stanVoice, voicePref, setVoicePref, voiceDownloaded } from './stanvoice.js';
@@ -1715,7 +1716,35 @@ async function viewRun(ids) {
   const orderSeg = h('div', { class: 'seg order-seg', role: 'group', 'aria-label': 'Delivery order' },
     h('button', { 'data-v': 'mine', onclick: () => { S.useCustom = true; render(); } }, '↕ Our order'),
     h('button', { 'data-v': 'sheet', onclick: () => { S.useCustom = false; render(); } }, '📄 Sheet order'));
-  const orderRow = h('div', { class: 'rh-row', hidden: true }, orderSeg);
+  const orderRow = h('div', { class: 'rh-row rh-fold', hidden: true }, orderSeg);
+  // ---- the header folds to one slim line (decision 0096): run, progress, GPS, order, and anything the driver must act on.
+  // Stan's walking strip stays in view folded or open. Tap the line to open; it folds after a few seconds, on scroll, and on a tick.
+  const slimTxt = h('span', { class: 'rh-slim-txt' });
+  const slimBadge = h('span', { class: 'rh-slim-badge', hidden: true });
+  const slimBtn = h('button', { class: 'rh-slim', 'aria-expanded': 'false', 'aria-label': 'Run details: tap to open', onclick: () => setHdr(true) }, slimTxt, slimBadge);
+  const hdr = { open: false, timer: null, y: 0, at: 0, checks: 0 };
+  function updateSlim() {
+    const custom = S.data.some((d) => !layoutFor(d.run.route) && hasCustom(d));
+    const own = S.data.some((d) => S.seq[d.run.route]?.mine && hasCustom(d));
+    const line = slimLine({ name: data.map((d) => shortRoute(d.run.route)).join(' + '), done: S.progress?.done || 0, total: S.progress?.total || 0,
+      gps: { state: geo.state, acc: geo.last?.acc }, unsent: app.store.mode === 'demo' ? 0 : app.store.pendingCount(),
+      order: custom ? (!S.useCustom ? 'Sheet order' : own ? 'My order' : 'Our order') : null, locked: tickLocked(), checks: hdr.checks });
+    slimTxt.textContent = slimText(line); slimBtn.classList.toggle('alert', line.alert);
+    slimBadge.hidden = !line.checks; slimBadge.textContent = `\u{1F50E} ${line.checks}`;
+    slimBadge.setAttribute('aria-label', `Stan has ${line.checks} to check`);
+  }
+  function setHdr(open) {
+    clearTimeout(hdr.timer); hdr.open = open;
+    rhEl.classList.toggle('slim', !open); slimBtn.setAttribute('aria-expanded', String(open));
+    if (open) { hdr.y = window.scrollY; hdr.at = Date.now(); armFold(); }
+  }
+  function armFold() {
+    clearTimeout(hdr.timer);
+    hdr.timer = setTimeout(() => { if (rhEl.contains(document.activeElement) && document.activeElement.matches('input, textarea')) return armFold(); setHdr(false); }, FOLD_AFTER_MS);
+  }
+  const onHdrTouch = () => { if (hdr.open) armFold(); };
+  const onHdrScroll = () => { if (hdr.open && Date.now() - hdr.at > 400 && scrolledAway(window.scrollY, hdr.y)) setHdr(false); };
+  window.addEventListener('scroll', onHdrScroll, { passive: true });
   const body = h('div', { class: 'runbody' });
   // ---- Stan's check of the addresses before the run is driven (decision 0055): suggestions only ----
   const checkSlot = h('div', { class: 'check-slot' });
@@ -1761,6 +1790,7 @@ async function viewRun(ids) {
     // (22 Marine Parade, 28 Nov 2026, lesson L-016: it was found but sat fourth behind three other cards).
     cards.sort((a, b) => (b.rank || 0) - (a.rank || 0));
     const more = cards.length - 3;
+    hdr.checks = cards.length; updateSlim();
     checkSlot.replaceChildren(...cards.slice(0, 3), more > 0 ? h('button', { class: 'btn small check-more', onclick: (e) => { e.currentTarget.replaceWith(...cards.slice(3)); } }, `Stan has ${more} more to check`) : document.createTextNode(''));
   }
   const search = h('input', { class: 'search', type: 'search', placeholder: 'Find a number, street or note', enterkeyhint: 'search', autocomplete: 'off' });
@@ -1972,7 +2002,7 @@ async function viewRun(ids) {
     }
   }
 
-  const geo = new Geo(() => { gpsChip.textContent = geo.label(); gpsChip.className = `st ${geo.state === 'ok' ? 'good' : geo.state === 'denied' ? 'warn' : ''}`; });
+  const geo = new Geo(() => { updateSlim(); gpsChip.textContent = geo.label(); gpsChip.className = `st ${geo.state === 'ok' ? 'good' : geo.state === 'denied' ? 'warn' : ''}`; });
   geo.start();
 
   // ---- On duty -> On the run (decision 0020): driving off, or the first tick, whichever comes first.
@@ -2027,6 +2057,7 @@ async function viewRun(ids) {
     } else toast(`✓ ${name} done. ${stanMoment('run.done', { force: true }) || 'Stan-tastic!'}`, null, { stan: 'hop' });
   }
   const updateSync = (n = app.store.pendingCount()) => {
+    updateSlim();
     if (app.store.mode === 'demo') { syncChip.textContent = 'On this phone'; syncChip.className = 'st'; return; }
     syncChip.textContent = n ? `${n} to send` : 'All sent';
     syncChip.className = `st ${n ? 'warn' : 'good'}`;
@@ -2096,6 +2127,7 @@ async function viewRun(ids) {
     if (done) { S.tickStep = nextTickStep(S.tickStep, Date.now()); playSfx('tick', { step: S.tickStep.step }); walk?.toss(); } else playSfx('untick');
     const wasNext = body.querySelector('.tile.next')?.getAttribute('data-key') === flashKey;
     S.last = done ? { lines, label, flashKey } : (S.last?.flashKey === flashKey ? null : S.last);
+    if (hdr.open) setHdr(false);   // a tick folds the header back (decision 0096)
     render();
     if (done && wasNext) goNext(false); // ticked the next stop: bring the new one into view
     // The stop after this one isn't a plain paper in the box (two papers, a stop or restart, a complaint; not the everyday notes, which a third of tiles carry): say so before
@@ -2417,6 +2449,7 @@ async function viewRun(ids) {
     for (const b of orderSeg.children) b.setAttribute('aria-pressed', String((b.dataset.v === 'mine') === S.useCustom));
     const ownOrder = S.data.some((d) => S.seq[d.run.route]?.mine && hasCustom(d));
     orderSeg.firstChild.textContent = ownOrder ? '↕ My order' : '↕ Our order';
+    updateSlim();
   }
 
   // Building header for a route layout: name, access code (from behind the login), progress.
@@ -2660,17 +2693,18 @@ async function viewRun(ids) {
   }
 
   mount(
-    h('header', { class: 'rh' },
+    h('header', { class: 'rh slim', onpointerdown: onHdrTouch, onkeydown: onHdrTouch },
       h('div', { class: 'rh-row' },
         h('a', { class: 'icon-btn', href: '#/', 'aria-label': 'Back to runs' }, '‹'),
-        h('div', { class: 'rh-title' },
+        h('div', { class: 'rh-title', onclick: () => { if (hdr.open) setHdr(false); } },
           h('h1', null, h('span', { class: 'rh-name' }, data.map((d) => shortRoute(d.run.route)).join(' + ')), h('span', { class: 'rh-date' }, fmtDate(date))),
           h('div', { class: 'rh-status' }, withChip, orderChip, gpsChip, syncChip)),
+        slimBtn,
         h('button', { class: 'icon-btn search-btn', 'aria-label': 'Find an address', onclick: () => { searchRow.hidden = !searchRow.hidden; if (!searchRow.hidden) search.focus(); } }, icon('search')),
         app.store.mode === 'shared' && onDuty() ? h('button', { class: 'btn small ping-btn', 'aria-label': 'Ping: where is every vehicle on the road?', onclick: openWhereEveryone }, 'Ping') : null,
         h('button', { class: 'icon-btn', 'aria-label': 'Run options', onclick: openMenu }, '⋯')),
       floatbar,
-      seg ? h('div', { class: 'rh-row' }, seg) : null,
+      seg ? h('div', { class: 'rh-row rh-fold' }, seg) : null,
       orderRow,
       searchRow,
       walk?.el,
@@ -2921,7 +2955,7 @@ async function viewRun(ids) {
     window.removeEventListener('pointerup', onUp);
     window.removeEventListener('pointercancel', onCancel);
     document.removeEventListener('touchmove', blockScroll);
-    geo.stop(); offMotion(); unsub(); offSync(); clearInterval(poll); clearInterval(clock); clearTimeout(noteTimer); rhWatch?.disconnect();
+    geo.stop(); offMotion(); unsub(); offSync(); clearInterval(poll); clearInterval(clock); clearTimeout(noteTimer); rhWatch?.disconnect(); clearTimeout(hdr.timer); window.removeEventListener('scroll', onHdrScroll);
     window.removeEventListener('online', refresh);
     window.removeEventListener('pagehide', unsub);
     document.removeEventListener('visibilitychange', refresh);
