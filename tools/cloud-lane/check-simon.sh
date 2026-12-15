@@ -2,6 +2,8 @@
 # The checks for a bridge job done in the simon repository (decision 0089). Run from the simon checkout.
 # Simon's own tests are SQL run against the live database, so they can't run here: these are the offline checks.
 set -euo pipefail
+# Simon's build is CommonJS but this checkout sits inside stb-runs (an ES module package): decision 0096.
+bash "$(dirname "${BASH_SOURCE[0]}")/commonjs-folder.sh"
 node dashboard/build.js
 node dashboard/build.js --person lisa
 for f in supabase/functions/*/index.ts; do npx -y esbuild "$f" --log-level=warning > /dev/null; done

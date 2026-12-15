@@ -1,4 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { execFileSync } from 'node:child_process';
+const here = dirname(fileURLToPath(import.meta.url));
+const helper = resolve(here, '../tools/cloud-lane/commonjs-folder.sh');
 import { classify, needsClaude, outcome, finishCall, quietNow, LANES, OTHER_REPOS, waitsFor } from '../tools/cloud-lane.mjs';
 let failed = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
@@ -65,5 +72,23 @@ t('a lane waits, unclaimed, until the runner has the Claude key and that lane’
 });
 t('Ollie’s lane finishes with the build lanes’ finish function', () => {
   assert.equal(finishCall('ollie', 'j', { status: 'done' }).fn, 'bridge_build_finish');
+});
+t('Simon’s CommonJS build runs inside an ES module package; ES module builds are unaffected (0096)', () => {
+  const root = mkdtempSync(join(tmpdir(), 'lane-'));
+  try {
+    writeFileSync(join(root, 'package.json'), '{ "type": "module" }'); // like stb-runs
+    const mk = (name, file) => { const d = join(root, name); mkdirSync(d); writeFileSync(join(d, 'build.js'), file); return d; };
+    const cjs = mk('simon', "const fs = require('fs'); console.log('cjs ok');");
+    const esm = mk('stan', "import fs from 'node:fs'; console.log('esm ok');");
+    const run = (cwd, cmd, args) => execFileSync(cmd, args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    assert.throws(() => run(cjs, 'node', ['build.js']), /require is not defined/);
+    run(cjs, 'bash', [helper]);
+    assert.equal(run(cjs, 'node', ['build.js']).trim(), 'cjs ok');
+    assert.equal(run(esm, 'node', ['build.js']).trim(), 'esm ok');
+    assert.match(readFileSync(join(here, '..', 'tools/cloud-lane/check-simon.sh'), 'utf8'), /commonjs-folder\.sh/);
+    assert.doesNotMatch(readFileSync(join(here, '..', 'tools/cloud-lane/check-ollie.sh'), 'utf8'), /commonjs-folder/);
+    const own = mk('own', "console.log('x');"); writeFileSync(join(own, 'package.json'), '{ "type": "module" }');
+    run(own, 'bash', [helper]); assert.equal(readFileSync(join(own, 'package.json'), 'utf8'), '{ "type": "module" }');
+  } finally { rmSync(root, { recursive: true, force: true }); }
 });
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
