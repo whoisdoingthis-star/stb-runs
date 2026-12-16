@@ -525,3 +525,23 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('a tick undone afterwards doesn’t start the run’s clock (Zaph’s idea, 0075)', !rt || new Date(rt.first_tick) > new Date('2026-01-01T03:00:05Z'));
   await db.exec(`set role authenticated;`);
 }
+// ---- Late magazines (decision 0104) ----
+{
+  await db.exec(`reset role;`);
+  const sp = (await db.query(`insert into runs(route, delivery_date, source) values ('SPECIAL1','2026-12-14','special') returning id`)).rows[0].id;
+  await db.query(`insert into run_lines(run_id,line_key,seq,block,street,number,pub,qty,address_key) values ($1,'LATE|ROAD|1',1,1,'ROAD','1','WD',1,'LATE|ROAD|1')`, [sp]);
+  check('a Special run’s addresses don’t join the address register under SPECIAL (0104)', (await db.query(`select count(*)::int n from addresses where address_key = 'LATE|ROAD|1'`)).rows[0].n === 0);
+  await db.exec(`set role authenticated;`);
+  await as('mike@example.com');
+  await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,lines,created_by) values ('2026-12-14','2026-12-15','WD','next_day','{HOWICK06}','[]','Mike')`);
+  let bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-17','WD','next_day','{HOWICK06}','Mike')`); } catch { bad = true; }
+  check('a dispatcher marks a magazine late; next day means the next day (0104)', bad && (await db.query(`select count(*)::int n from late_items`)).rows[0].n === 1);
+  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-14','WD','special','{HOWICK06}','Mike')`); } catch { bad = true; }
+  check('a same-day late item must name its Special run', bad);
+  await as('lisa@example.com');
+  const lisaRole = (await db.query(`select public.is_dispatcher() d`)).rows[0].d;
+  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK06}','Lisa')`); } catch { bad = true; }
+  check('only a dispatcher can mark a magazine late; everyone on the list can see it', (lisaRole || bad) && (await db.query(`select count(*)::int n from late_items`)).rows[0].n >= 1);
+  await as('mike@example.com');
+}
+

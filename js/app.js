@@ -23,6 +23,7 @@ import { readExif, photoProof } from './exif.js';
 import { cleanNotice, expiryFor, unreadFor, boardFor, seenBy, NOTICE_DAYS } from './notices.js';
 import { stanLine, STAN_LINES } from './stanlines.js';
 import { deadlineFor } from './watch.js';
+import { isSpecialRoute, specialName, magazinesOn, makeLateItem, nextSpecialRoute, describeLate } from './late.js';
 import { runMapData, crewPicture } from './runmap.js';
 import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, runFinishedAt, shiftCrews } from './shifts.js';
 
@@ -138,7 +139,7 @@ function toast(msg, action, opts = {}) {
 const fmtDate = (iso, long) => new Date(`${iso}T12:00:00`).toLocaleDateString('en-NZ',
   long ? { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' } : { weekday: 'short', day: 'numeric', month: 'short' });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' });
-const shortRoute = (route) => route.replace(/^[A-Z]+0?/, 'Run ');
+const shortRoute = (route) => (isSpecialRoute(route) ? specialName(route) : route.replace(/^[A-Z]+0?/, 'Run '));
 // Colour scheme (Mike, 8 Nov):
 //   NZH                      plain (outlined chip)
 //   retail (NZHR, SSTR…)     blue chip, light blue tile: a shop drop with a docket
@@ -163,7 +164,7 @@ function tileKind(parts) {
   return null;
 }
 const partsOf = (l) => (Array.isArray(l.parts) && l.parts.length ? l.parts : [{ pub: l.pub, qty: l.qty }]);
-const FLAG_LABEL = { unrouted: 'Not routed', start: 'New', complaint: 'Complaint', stop: 'STOP', resume: 'Restart', weekday: 'Check day', combined: 'Combined' };
+const FLAG_LABEL = { unrouted: 'Not routed', start: 'New', complaint: 'Complaint', stop: 'STOP', resume: 'Restart', weekday: 'Check day', combined: 'Combined', late: 'Late mag' };
 
 const runLink = (ids) => `${location.origin}${location.pathname}#/r/${ids.join('+')}`;
 async function shareRuns(ids, label) {
@@ -1167,6 +1168,52 @@ function openMyRuns(todayRuns, done) {
 }
 
 let homeTab = 'current'; // Runs to do | History (stays put while the app is open)
+// Late magazines (decision 0104, Mike 16 Dec 2026): a magazine that missed the cutoff is taken off the
+// morning's runs and either rolls to the next day (same run, in its usual place) or goes on a Special run
+// later the same day, made from that magazine on any or all of the day's runs. Dispatchers only.
+async function openLate(date, dayRuns, after) {
+  const src = dayRuns.filter((r) => !isSpecialRoute(r.route));
+  let data; let items;
+  try { [data, items] = await Promise.all([app.store.loadRuns(src.map((r) => r.id)), app.store.loadLate([date])]); } catch (e) { toast(`Couldn\u2019t open the runs just now: ${e.message}`); return; }
+  const mags = magazinesOn(data, items);
+  const mine = items.filter((x) => x.from_date === date);
+  const pick = { pub: mags[0]?.pub || null, routes: new Set(Object.keys(mags[0]?.byRoute || {})) };
+  const form = h('div', { class: 'late-form' });
+  const drawForm = (close) => {
+    const m = mags.find((x) => x.pub === pick.pub);
+    if (!m) { form.replaceChildren(h('p', { class: 'muted' }, mine.length ? 'No other magazines on these runs.' : `No magazines on ${dayName(date)}\u2019s runs.`)); return; }
+    const chosen = Object.entries(m.byRoute).filter(([r]) => pick.routes.has(r));
+    const copies = chosen.reduce((t, [, x]) => t + x.copies, 0);
+    const go = async (mode) => {
+      if (!chosen.length) { toast('Pick at least one run.'); return; }
+      const routes = src.map((r) => r.route).filter((r) => pick.routes.has(r) && m.byRoute[r]);
+      try {
+        const loaded = await app.store.loadSequences(routes);
+        const seqs = Object.fromEntries(routes.map((r) => [r, app.store.sharedSequence?.(r) || loaded[r]]));
+        const item = makeLateItem({ fromDate: date, pub: m.pub, mode, routes, runs: data, by: app.me.name, specialRoute: mode === 'special' ? nextSpecialRoute(dayRuns.map((r) => r.route)) : null });
+        const saved = await app.store.saveLate(item, { seqs });
+        close(); after?.();
+        toast(mode === 'next_day' ? `${m.pub} rolled to ${dayName(saved.to_date)}: ${copies} cop${copies === 1 ? 'y goes' : 'ies go'} on the same runs, each in its usual place.` : `${specialName(saved.special_route)} made: ${copies} ${m.pub} for later today. It\u2019s on the Runs page.`);
+      } catch (e) { toast(`Couldn\u2019t save that: ${e.message}`); }
+    };
+    form.replaceChildren(
+      mags.length > 1 ? choiceRow('Magazine', mags.map((x) => [x.pub, `${x.pub} (${x.copies})`]), pick.pub, (v) => { pick.pub = v; pick.routes = new Set(Object.keys(mags.find((x) => x.pub === v).byRoute)); drawForm(close); }) : h('p', null, h('b', null, m.pub), ` \u00b7 ${m.copies} copies to ${m.stops} addresses`),
+      h('div', { class: 'late-runs' }, h('div', { class: 'choice-label' }, 'From which runs'),
+        Object.entries(m.byRoute).map(([r, x]) => h('label', { class: 'late-run' }, h('input', { type: 'checkbox', checked: pick.routes.has(r) ? '' : null, onchange: (e) => { if (e.target.checked) pick.routes.add(r); else pick.routes.delete(r); drawForm(close); } }), ` ${shortRoute(r)}: ${x.copies} cop${x.copies === 1 ? 'y' : 'ies'}, ${x.stops} stop${x.stops === 1 ? '' : 's'}`))),
+      h('button', { class: 'btn primary big', disabled: chosen.length ? null : '', onclick: () => go('next_day') }, `Deliver tomorrow (${copies})`),
+      h('div', { class: 'small muted' }, 'They come off today\u2019s runs and drop into the same runs tomorrow, each at its address\u2019s usual place.'),
+      h('button', { class: 'btn big', style: 'margin-top:10px', disabled: chosen.length ? null : '', onclick: () => go('special') }, `Special run later today (${copies})`),
+      h('div', { class: 'small muted' }, 'They come off this morning\u2019s runs and become one Special run of their own, run by run in the usual order.'));
+  };
+  openSheet(`Late magazines \u00b7 ${dayName(date)}`,
+    (close) => { drawForm(close); return form; },
+    (close) => (mine.length ? h('div', { class: 'menu-group late-done' }, h('div', { class: 'choice-label' }, 'Already moved'),
+      mine.map((x) => h('div', { class: 'late-row' }, h('span', null, describeLate(x)), h('button', { class: 'btn small', onclick: async () => {
+        if (!confirm(`Put ${x.pub} back on ${dayName(date)}\u2019s runs${x.mode === 'special' ? ` and remove ${specialName(x.special_route)}` : ''}?`)) return;
+        try { const r = await app.store.cancelLate(x.id); close(); after?.(); toast(r.kept ? `${x.pub} is back on the runs. ${specialName(x.special_route)} has ticks on it, so it stays: close it from Dispatch.` : `${x.pub} is back on ${dayName(date)}\u2019s runs.`); } catch (e) { toast(`Couldn\u2019t undo that: ${e.message}`); }
+      } }, 'Undo')))) : h('div')));
+}
+
 async function viewHome() {
   loadStanVoice(); // in the background, so he's ready before the first stop
   const fileInput = h('input', { type: 'file', accept: 'application/pdf,.pdf', multiple: true, class: 'file-input', id: 'pdf' });
@@ -1212,6 +1259,7 @@ async function viewHome() {
     summaryEl,
     list));
 
+  let lateItems = [];
   async function renderList() {
     let runs;
     try { runs = await app.store.listRuns(); } catch (e) {
@@ -1219,6 +1267,7 @@ async function viewHome() {
       return;
     }
     app.todayRuns = runs.filter((r) => r.delivery_date === nzToday());
+    lateItems = await app.store.loadLate().catch(() => []);
     drawDuty(runs);
     const todays = runs.filter((r) => r.delivery_date === nzToday()); lastRuns = todays; summaryEl._update(todays);
     planEl._update(runs).finally(() => { if (app.plan?.today && list.isConnected) { drawDuty(runs); paint(); } if (!noticesAsked) { noticesAsked = true; whenNoSheet().then(() => showWhatsNew()).then(() => noticeEl._update()); } if (!summaryAsked) { summaryAsked = true; setTimeout(async () => { if (await showSummary(todays, { settled: true })) summaryEl._update(todays); }, 1500); } });
@@ -1273,9 +1322,13 @@ async function viewHome() {
       const changed = rs.filter((r) => r.last_changes?.count);
       const latest = rs.reduce((m, r) => { const t = r.updated_at || r.created_at; return t > m ? t : m; }, '');
       const auto = rs.every((r) => r.source === 'auto');
+      const canLate = date >= today && (app.store.mode !== 'shared' || app.me.role === 'dispatcher') && rs.some((r) => !isSpecialRoute(r.route));
+      const lateNow = (lateItems || []).filter((x) => x.from_date === date || x.to_date === date);
       return h('section', { class: 'date-group' },
         h('div', { class: 'date-head' }, h('h2', null, dayName(date)),
+          canLate ? h('button', { class: 'btn small', onclick: () => openLate(date, rs, renderList) }, 'Late mags\u2026') : null,
           rs.length > 1 ? h('button', { class: 'btn small', onclick: () => { location.hash = `#/r/${rs.map((r) => r.id).join('+')}`; } }, 'Open all') : null),
+        lateNow.length ? h('div', { class: 'late-list' }, lateNow.map((x) => h('div', { class: 'late-row' }, `\u{1F4E6} ${x.to_date === date && x.from_date !== date ? `${x.pub} held over from ${dayName(x.from_date)} is on today\u2019s runs` : describeLate(x)}`))) : null,
         live && !onRun ? papers() : null,
         latest ? h('div', { class: `updated ${changed.length ? 'some' : ''}` },
           `Updated ${fmtStamp(latest)} ${auto ? 'from RouteSmart' : 'by upload'}`,
@@ -1477,7 +1530,7 @@ function paperSummary(rs, keepOrder = false) {
     h('table', null,
       h('thead', null, h('tr', null, h('th', null, 'Run'), pubs.map(head), h('th', null, 'Total'), anyRetail ? h('th', { class: 'dk' }, 'Dockets') : null)),
       h('tbody', null, runs.map((r) => h('tr', null,
-        h('td', null, r.route.replace(/^HOWICK0?/, 'Run ')),
+        h('td', null, shortRoute(r.route)),
         pubs.map((p) => h('td', { class: n(r, p) ? '' : 'zero' }, n(r, p) || '–')),
         h('td', { class: 'tot' }, r.summary?.copies ?? '?'),
         anyRetail ? h('td', { class: `dk ${retailCopies(r) ? '' : 'zero'}` }, dk(r)) : null))),
@@ -1486,7 +1539,7 @@ function paperSummary(rs, keepOrder = false) {
     runs.some((r) => pickList(r).length) ? h('div', { class: 'pick-table' },
       h('div', { class: 'paper-sum-title' }, 'Depot pick (bundles + loose)'),
       h('table', null, h('tbody', null, runs.map((r) => h('tr', null,
-        h('td', null, r.route.replace(/^HOWICK0?/, 'Run ')),
+        h('td', null, shortRoute(r.route)),
         h('td', null, pickList(r).map((x) => pickItem(x, 'div')))))),
         runs.length > 1 ? h('tfoot', null, h('tr', null, h('td', null, 'All runs'), h('td', null, pickTotals(runs).map((x) => pickItem(x, 'div'))))) : null)) : null,
     h('div', { class: 'small muted' }, `${runs.reduce((t, r) => t + (r.summary?.lines || 0), 0)} addresses across ${runs.length} run${runs.length === 1 ? '' : 's'}`,
@@ -2611,7 +2664,7 @@ async function viewRun(ids) {
     S.query || opts.showStreet ? h('div', { class: 'street-name' }, titleCase(l.street)) : null,
     l.bankNote ? h('div', { class: 'flags' }, h('span', { class: 'flag weekday', title: l.bankNote }, 'Check bank')) : null,
     flags.length ? h('div', { class: 'flags' }, flags.map((f) => h('span', { class: `flag ${f.type}`, title: f.text }, FLAG_LABEL[f.type] || f.type))) : null,
-    ...flags.filter((f) => (f.type === 'complaint' || f.type === 'resume' || (f.type === 'stop' && f.until !== undefined)) && f.text).map((f) => h('div', { class: 'flag-detail' }, f.text.replace(/^Complaint:\s*/, ''))),
+    ...flags.filter((f) => (f.type === 'complaint' || f.type === 'late' || f.type === 'resume' || (f.type === 'stop' && f.until !== undefined)) && f.text).map((f) => h('div', { class: 'flag-detail' }, f.text.replace(/^Complaint:\s*/, ''))),
     l.note ? h('div', { class: 'note' }, l.note) : null,
     S.notes[l.address_key] ? h('div', { class: 'note tile-note' }, `\ud83d\udcdd ${S.notes[l.address_key].note}`) : null,
     (wantsPhoto(l) || photosOf(l).length) ? h('span', {

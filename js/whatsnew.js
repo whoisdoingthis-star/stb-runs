@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-16-late-mags', date: '2026-12-16', for: ['all'], title: 'Late magazines: tomorrow, or a Special run',
+    what: 'When a magazine misses the cutoff, a dispatcher taps Late mags… on the Runs page and picks: deliver tomorrow, or a Special run later today. It comes off this morning’s tiles with an orange LATE MAG note. Tomorrow it’s on the same run at its usual place, marked “held over”. A Special run is on the Runs page like any other.',
+    why: 'Mike’s idea: magazines sometimes arrive after the run has to leave, and they still need to get delivered without a mess.',
+    say: "Sometimes a magazine turns up late. Now a dispatcher can roll it to tomorrow, where it drops into the same run in its usual spot, or make a Special run later today with all the late ones together. Look for the orange Late mag note on a tile." },
   { id: '2026-12-16-stan-scenes', date: '2026-12-16', for: ['all'], title: 'New pictures of Stan',
     what: 'When there are no runs yet, Stan now sits with his coffee and a map. When they’re all done, he cheers by a chequered flag. With no signal, he’s holding an unplugged cable. His home-screen icon is now his head on navy with a yellow ring.',
     why: 'Mike’s idea: a bit more fun on the quiet screens.',

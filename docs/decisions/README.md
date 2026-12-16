@@ -102,6 +102,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0098 | [The run header folds to one slim line, with Stan still walking, shown to Mike first](0098-run-header-folds-to-a-slim-line.md) | 2026-12-15 | Accepted |
 | 0096 | [Simon's lane check runs his build as CommonJS](0096-simon-build-runs-as-commonjs.md) | 2026-12-15 | Accepted |
 | 0103 | [Codex pictures of Stan on empty Runs screens, and a new home-screen icon](0103-codex-pictures-of-stan.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
+| 0104 | [Late magazines roll to the next day or go on a Special run](0104-late-magazines.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

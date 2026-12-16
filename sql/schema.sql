@@ -523,7 +523,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   insert into public.addresses as a (address_key, area, street, number, routes, first_seen, last_seen, last_run_id)
   select new.address_key, split_part(new.address_key, '|', 1), new.street, new.number, array[r.route], r.delivery_date, r.delivery_date, r.id
-  from public.runs r where r.id = new.run_id
+  from public.runs r where r.id = new.run_id and r.route not like 'SPECIAL%'   -- a Special run (late magazines, 0104) is not where an address lives
   on conflict (address_key) do update set
     street      = excluded.street,
     number      = excluded.number,
@@ -544,6 +544,7 @@ select distinct on (l.address_key) l.address_key, split_part(l.address_key, '|',
        (select min(r2.delivery_date) from public.run_lines l2 join public.runs r2 on r2.id = l2.run_id where l2.address_key = l.address_key),
        r.delivery_date, r.id
 from public.run_lines l join public.runs r on r.id = l.run_id
+where r.route not like 'SPECIAL%'
 order by l.address_key, r.delivery_date desc
 on conflict (address_key) do nothing;
 
@@ -3000,3 +3001,41 @@ do $$ begin
     perform cron.schedule('bridge-lane-sweep', '*/15 * * * *', 'select public.bridge_lane_sweep()');
   end if;
 end $$;
+
+-- ---------------------------------------------------------------
+-- Late magazines (decision 0104, Mike 16 Dec 2026). A magazine that misses the cutoff comes off that
+-- morning's runs and either rolls to the next day (mode next_day: the same runs, each address in its
+-- usual place) or goes on a Special run later the same day (mode special: a run of its own, route
+-- SPECIAL1, SPECIAL2…, made from that magazine on any of the day's runs). The sheets are never changed:
+-- `lines` keeps a copy of the addresses and copies taken off, and the app lays it over the runs.
+-- Members read; dispatchers add and undo (cancelled_at). Never deleted.
+-- ---------------------------------------------------------------
+create table if not exists public.late_items (
+  id             uuid primary key default gen_random_uuid(),
+  from_date      date not null,                     -- the morning it missed
+  to_date        date not null,                     -- the day it is delivered
+  pub            text not null check (pub ~ '^[A-Z0-9]{1,8}$'),
+  mode           text not null check (mode in ('next_day', 'special')),
+  routes         text[] not null check (cardinality(routes) between 1 and 20),
+  lines          jsonb not null default '[]',       -- [{route, address_key, street, number, side, seq, block, qty, note}]
+  special_route  text check (special_route is null or special_route ~ '^SPECIAL[0-9]+$'),
+  special_run_id text references public.runs(id) on delete set null,
+  note           text check (note is null or char_length(note) <= 300),
+  created_by     text,
+  created_at     timestamptz not null default now(),
+  cancelled_at   timestamptz,
+  cancelled_by   text,
+  check ((mode = 'next_day' and to_date = from_date + 1 and special_route is null)
+      or (mode = 'special' and to_date = from_date and special_route is not null))
+);
+create index if not exists late_items_from_idx on public.late_items (from_date);
+create index if not exists late_items_to_idx on public.late_items (to_date);
+alter table public.late_items enable row level security;
+drop policy if exists late_items_read on public.late_items;
+create policy late_items_read on public.late_items for select to authenticated using (public.is_member());
+drop policy if exists late_items_add on public.late_items;
+create policy late_items_add on public.late_items for insert to authenticated with check (public.is_dispatcher() and cancelled_at is null);
+drop policy if exists late_items_undo on public.late_items;
+create policy late_items_undo on public.late_items for update to authenticated using (public.is_dispatcher()) with check (public.is_dispatcher());
+-- A Special run says where it came from in runs.source.
+comment on column public.runs.source is 'upload (loaded in the app), auto (the evening fetch) or special (a Special run of late magazines, decision 0104)';

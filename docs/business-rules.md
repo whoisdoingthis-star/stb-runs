@@ -88,6 +88,12 @@ Some customers report non-delivery when the paper was delivered. Practice: photo
 - Later: **smart sequencing** that learns each driver's preferred order from when and where they tick ([roadmap](roadmap.md)). (Mike, 9 Nov 2026)
 - GPS on each tap is for working out a better order later, **not** proof of delivery. (Mike, 7 Nov 2026)
 
+## Late magazines (Mike, 16 Dec 2026)
+A magazine that misses the normal cutoff is delivered one of two ways, chosen by a dispatcher for each magazine and the runs it came on ([decision 0104](decisions/0104-late-magazines.md)):
+- **Next day:** it drops into the same run the next day, at its address's usual place (on the address's tile if it is on that day's sheet, marked *held over*; otherwise a tile of its own placed with its street).
+- **Special run:** later the same day, as a run of its own (**Special run**) that can take that magazine from any or all of the day's runs, run by run in the usual order.
+- Either way it comes off that morning's tiles, with a **LATE MAG** note saying where it went; a tile left with nothing on it is not shown. "Magazine" = anything but the Herald and the Sunday Star-Times. The sheet itself is never changed, so a sheet read again keeps the change. Undo puts it back. — `js/late.js`, `late_items`
+
 ## Run sheets every evening (Mike, 11 Dec 2026)
 Stan tries to get tomorrow's run sheets every 15 minutes from 7:05pm until all five runs are in, and keeps retrying until 5am. If they still aren't in at 9:30pm, Mike is told (a notice on Stan's board, and an email from GitHub); if they land later, Stan says all clear. — `run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md)
 
