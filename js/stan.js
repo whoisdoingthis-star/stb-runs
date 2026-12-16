@@ -133,6 +133,23 @@ export function stanSays(text, { pose = 'idle', size = 56, cls = '' } = {}) {
   return box;
 }
 
+/**
+ * A big still picture of Stan for an empty screen (decision 0103): Codex's scenes from 16 Dec 2026, made from the
+ * Fellowship masters. `name` is one of SCENES. Same contract as stanSays (picture beside/above the words, words only
+ * with Stan hidden), so boredStan's yawn and game button still work on it.
+ */
+export const SCENES = ['no-runs', 'run-complete', 'offline'];
+export function stanScene(name, text, { cls = '' } = {}) {
+  const box = document.createElement('div');
+  box.className = `stan-says stan-scene ${cls}`.trim();
+  const words = typeof text === 'string' ? Object.assign(document.createElement('p'), { textContent: text }) : text;
+  if (stanOn() && SCENES.includes(name)) {
+    box.append(Object.assign(document.createElement('img'), { src: `assets/stan/scenes/${name}.webp`, alt: '', width: 300, height: 225, decoding: 'async', className: 'stan-scene-pic' }));
+  }
+  box.append(words);
+  return box;
+}
+
 /** Stan's tips for Dispatch: one a day (same tip all day), plus a link to the full guide. */
 export const DISPATCH_TIPS = [
   'Paper run today? Close it from Runs with the driver, so it drops to History and counts for them.',
