@@ -1,7 +1,7 @@
 # 0105. A lane job can name a base branch, and the lane builds it on that branch
 
 - **Date:** 2026-12-16
-- **Status:** Proposed (draft pull request for Mike; the database part is in `supabase/proposed-for-alf/` for Alf to apply after the merge)
+- **Status:** Accepted (Mike merged it on 17 Dec; the database part is in `supabase/proposed-for-alf/` for Alf to apply)
 - **Stated by:** Mike, 16 Dec 2026, in a Claude chat, choosing option 1 of Alf's question in bridge note 2697ece2. Number reserved for this build in the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context

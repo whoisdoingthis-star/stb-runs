@@ -132,7 +132,7 @@ check('runs keep a sheet fingerprint', (await db.query(`select source_hash from 
 // ---- the app's sync sends exactly the tap columns the database has ----
 const tapCols = (await db.query(`select column_name from information_schema.columns where table_name='tap_events'`)).rows.map((r) => r.column_name);
 check('every field the app sends is a tap_events column', EVENT_COLUMNS.every((c) => tapCols.includes(c)));
-check('every tap_events column (bar user and server time) is sent by the app', tapCols.filter((c) => !['user_id', 'server_time'].includes(c)).every((c) => EVENT_COLUMNS.includes(c)));
+check('every tap_events column (bar user and server time, and replaces, set only on a dispatcher’s correction) is sent by the app', tapCols.filter((c) => !['user_id', 'server_time', 'replaces'].includes(c)).every((c) => EVENT_COLUMNS.includes(c)));
 
 // ---- closing a run in Dispatch ----
 await as('lisa@example.com');
@@ -153,6 +153,32 @@ check('reopening is in the dispatch history', (await db.query(`select count(*)::
 // ---- progress per run ----
 const rp = (await db.query(`select * from run_progress where run_id=$1`, [run2])).rows[0];
 check('run progress counts done stops in the database', rp && Number(rp.done) >= 1 && 'not_delivered' in rp && 'paper' in rp);
+{
+  // Magazines aren't held to the deadline (0106): an evening magazine tick doesn't move the papers' finish.
+  const mr = (await db.query(`insert into runs(route, delivery_date) values ('HOWICK13','2026-12-16') returning id`)).rows[0].id;
+  await db.query(`insert into run_lines(run_id,line_key,seq,block,street,number,pub,qty,address_key) values
+    ($1,'M|A|1|NZH',1,1,'A','1','NZH',1,'M|A|1'), ($1,'M|A|2|NZH+NHG',2,1,'A','2','NZH+NHG',1,'M|A|2'), ($1,'M|A|3|NHG',3,1,'A','3','NHG',1,'M|A|3')`, [mr]);
+  await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T16:40:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|2|NZH+NHG','M|A|2','HOWICK13',true,'2026-12-15T16:45:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|3|NHG','M|A|3','HOWICK13',true,'2026-12-16T04:10:00Z',auth.uid())`, [mr]);
+  const mp = (await db.query(`select * from run_progress where run_id=$1`, [mr])).rows[0];
+  // A correction that replaces a tick made hours later away from the address (0107): the old tap is kept but no longer counts.
+  const late = (await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T19:42:00Z',auth.uid()) returning id`, [mr])).rows[0].id;
+  check('a late catch-up tick moves the papers’ finish', new Date((await db.query(`select deadline_last_tick from run_progress where run_id=$1`, [mr])).rows[0].deadline_last_tick).toISOString() === '2026-12-15T19:42:00.000Z');
+  await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id,method,reason,replaces) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T16:40:30Z',auth.uid(),'correction','test',$2)`, [mr, late]);
+  check('a correction that replaces it puts the finish back, and keeps the old tap (0107)', new Date((await db.query(`select deadline_last_tick from run_progress where run_id=$1`, [mr])).rows[0].deadline_last_tick).toISOString() === '2026-12-15T16:45:00.000Z'
+    && (await db.query(`select count(*)::int n from tap_events where id=$1`, [late])).rows[0].n === 1
+    && (await db.query(`select count(*)::int n from tap_events_current where id=$1`, [late])).rows[0].n === 0);
+  await as('lisa@example.com');
+  let hid = false; try { await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id,replaces) values (gen_random_uuid(),$1,'M|A|2|NZH+NHG','M|A|2','HOWICK13',true,now(),auth.uid(),$2)`, [mr, late]); hid = true; } catch {}
+  check('only a dispatcher’s correction can replace a tick', !hid);
+  await as('mike@example.com');
+  check('an evening magazine tick doesn’t count toward the deadline (0106)', Number(mp.deadline_lines) === 2 && Number(mp.deadline_done) === 2
+    && new Date(mp.deadline_last_tick).toISOString() === '2026-12-15T16:45:00.000Z' && new Date(mp.last_tick).toISOString() === '2026-12-16T04:10:00.000Z');
+}
 
 // ---- directions: the stop's GPS beats a learned letterbox position ----
 await db.query(`update operating_locations set lat=-36.9, lng=174.9 where id=$1`, [o]);

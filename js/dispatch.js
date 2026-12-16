@@ -33,7 +33,7 @@ async function leaflet() {
   return L;
 }
 
-import { runComplete } from './rows.js';
+import { runComplete, isNewspaperPub, withDeadlineCounts, deadlineComplete, deadlineFinishedAt } from './rows.js';
 import { stanSays, tipOfDay, stbLogo } from './stan.js';
 import { IDEA_STATUS } from './stanchat.js';
 import { avatar } from './avatars.js';
@@ -80,15 +80,15 @@ export async function viewDispatch(ctx, tab = 'overview') {
     D.runs = must(await sb.from('runs').select('id, route, delivery_date, summary, checks, warnings, updated_at, created_at, source, last_changes, key_report, driver, closed_at, closed_by, close_method, close_note').order('delivery_date', { ascending: false }).order('route').limit(80));
     // Progress per run, counted in the database: a run is complete when closed or every stop is dealt with.
     const allIds = D.runs.map((r) => r.id);
-    const prog = allIds.length ? (await sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by').in('run_id', allIds)).data || [] : [];
+    const prog = allIds.length ? (await sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by, deadline_lines, deadline_done, deadline_last_tick').in('run_id', allIds)).data || [] : [];
     const pb = Object.fromEntries(prog.map((x) => [x.run_id, x]));
-    D.runs.forEach((r) => { r.done = pb[r.id]?.done || 0; r.notDelivered = pb[r.id]?.not_delivered || 0; r.lastTick = pb[r.id]?.last_tick; r.tickedBy = pb[r.id]?.ticked_by; });
+    D.runs.forEach((r) => { r.done = pb[r.id]?.done || 0; r.notDelivered = pb[r.id]?.not_delivered || 0; r.lastTick = pb[r.id]?.last_tick; r.tickedBy = pb[r.id]?.ticked_by; withDeadlineCounts(r, pb[r.id]); });
     const focus = focusDate();
     const ids = D.runs.filter((r) => r.delivery_date === focus).map((r) => r.id);
     D.register = (await sb.from('complaint_register').select('*').order('reported_on', { ascending: false }).limit(1000)).data || [];
     const [st, cl, ph, hi] = await Promise.all([
       ids.length ? sb.from('line_status').select('run_id, line_key, done, outcome, reason, qty_delivered, user_name, device_time, method').in('run_id', ids) : { data: [] },
-      ids.length ? sb.from('run_lines').select('run_id, line_key, address_key, number, street, qty, flags').in('run_id', ids) : { data: [] },
+      ids.length ? sb.from('run_lines').select('run_id, line_key, address_key, number, street, qty, flags, pub').in('run_id', ids) : { data: [] },
       sb.from('photos').select('route, address_key, taken_at, user_name').order('taken_at', { ascending: false }).limit(10),
       tab === 'history' ? sb.from('dispatch_history').select('*').order('at', { ascending: false }).limit(250) : { data: D.history },
     ]);
@@ -426,10 +426,13 @@ export async function viewDispatch(ctx, tab = 'overview') {
   const usualFor = (route, exceptId) => typicalDuration(D.runs.filter((r) => r.route === route && r.id !== exceptId && D.times[r.id]).map((r) => ({ first: Date.parse(D.times[r.id].first_tick), last: Date.parse(D.times[r.id].last_tick), ticks: D.times[r.id].ticks })));
   const watchOf = (r, now = Date.now()) => {
     const dl = deadlineFor(r.delivery_date, D.deadlines || DEFAULT_DEADLINES);
-    const ticks = D.status.filter((x) => x.run_id === r.id && x.done && x.method !== 'paper').map((x) => Date.parse(x.device_time));
-    const complete = runComplete(r);
-    const finishedAt = r.closed_at ? Date.parse(r.closed_at) : complete && r.lastTick ? Date.parse(r.lastTick) : null;
-    return { ...runWatch({ run: { total: r.summary?.lines || 0, done: r.done || 0, complete, finishedAt }, tickTimes: ticks, deadline: dl.at, typicalMs: usualFor(r.route, r.id), now }), kind: dl.kind };
+    // Only newspapers are held to the deadline; magazines ticked later don't make a run late (decision 0106).
+    const papers = r.deadlineLines > 0;
+    const news = papers ? new Set(D.lines.filter((l) => l.run_id === r.id && isNewspaperPub(l.pub)).map((l) => l.line_key)) : null;
+    const ticks = D.status.filter((x) => x.run_id === r.id && x.done && x.method !== 'paper' && (!news || news.has(x.line_key))).map((x) => Date.parse(x.device_time));
+    const total = papers ? r.deadlineLines : r.summary?.lines || 0;
+    const done = papers ? r.deadlineDone || 0 : r.done || 0;
+    return { ...runWatch({ run: { total, done, complete: deadlineComplete(r), finishedAt: deadlineFinishedAt(r) }, tickTimes: ticks, deadline: dl.at, typicalMs: usualFor(r.route, r.id), now }), kind: dl.kind };
   };
   function watchView(rs, date) {
     const hm = (t) => new Date(t).toLocaleTimeString('en-NZ', { timeZone: 'Pacific/Auckland', hour: 'numeric', minute: '2-digit' });
@@ -441,7 +444,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
       : w.state === 'not_started' ? `needs to start by ${hm(w.startBy)}` : w.eta ? `finish about ${hm(w.eta)}` : '');
     // The last two weeks, for the record: how many finished runs made their deadline.
     const since = new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10);
-    const past = D.runs.filter((r) => r.delivery_date >= since && r.delivery_date <= date && runComplete(r)).map((r) => watchOf(r)).filter((w) => w.finishedAt);
+    const past = D.runs.filter((r) => r.delivery_date >= since && r.delivery_date <= date && deadlineComplete(r)).map((r) => watchOf(r)).filter((w) => w.finishedAt);
     const onTime = past.filter((w) => w.state === 'done_on_time').length;
     const lineOf = (x) => D.lines.find((l) => l.run_id === x.run_id && l.line_key === x.line_key);
     const notDelivered = D.status.filter((x) => x.outcome === 'futile').map((x) => { const l = lineOf(x); return `${l ? `${String(l.number).replace(/\s+/g, '')} ${titleCase(l.street)}` : 'an address'} (${(x.reason || 'no reason given').toLowerCase()})`; });
@@ -632,7 +635,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
       out.replaceChildren(h('p', { class: 'small muted' }, 'Looking up deliveries\u2026'));
       try {
         const rows = app.store.loadProof ? await app.store.loadProof(a.address_key) : await (async () => {
-          const ticks = must(await sb.from('tap_events').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').eq('address_key', a.address_key).order('device_time', { ascending: false }).limit(400));
+          const ticks = must(await sb.from('tap_events_current').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').eq('address_key', a.address_key).order('device_time', { ascending: false }).limit(400));
           const photos = must(await sb.from('photos').select('*').eq('address_key', a.address_key).order('taken_at', { ascending: false }).limit(60));
           if (photos.length) { const { data } = await sb.storage.from('delivery-photos').createSignedUrls(photos.map((p) => p.path), 3600); (data || []).forEach((u, i) => { photos[i].url = u.signedUrl || null; }); }
           return { ticks, photos };
@@ -685,11 +688,11 @@ export async function viewDispatch(ctx, tab = 'overview') {
     // a few runs at a time, a thousand rows a page: a month is tens of thousands of ticks
     for (let i = 0; i < ids.length; i += 20) {
       for (let page = 0; ; page += 1000) {
-        const rows = must(await sb.from('tap_events').select('run_id, line_key, address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
+        const rows = must(await sb.from('tap_events_current').select('run_id, line_key, address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
         ticks.push(...rows); if (rows.length < 1000) break;
       }
       for (let page = 0; ; page += 1000) { // every stop on those sheets, for DIFOT
-        const rows = must(await sb.from('run_lines').select('run_id, line_key').in('run_id', ids.slice(i, i + 20)).order('run_id').order('line_key').range(page, page + 999));
+        const rows = must(await sb.from('run_lines').select('run_id, line_key, pub').in('run_id', ids.slice(i, i + 20)).order('run_id').order('line_key').range(page, page + 999));
         lines.push(...rows); if (rows.length < 1000) break;
       }
     }
@@ -1004,7 +1007,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     if (early) { const more = must(await sb.from('photos').select('*').in('address_key', complaints.map((c) => c.address_key)).gte('taken_at', `${early}T00:00:00Z`).lt('taken_at', lo).limit(500)); photos.push(...more); }
     const ticks = [];
     const tlo = early ? new Date(Date.parse(`${early}T00:00:00Z`) - 36 * 3600e3).toISOString() : lo;
-    for (let i = 0; i < keys.length; i += 100) ticks.push(...must(await sb.from('tap_events').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('address_key', keys.slice(i, i + 100)).gte('device_time', tlo).lte('device_time', hi).order('device_time').limit(5000)));
+    for (let i = 0; i < keys.length; i += 100) ticks.push(...must(await sb.from('tap_events_current').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('address_key', keys.slice(i, i + 100)).gte('device_time', tlo).lte('device_time', hi).order('device_time').limit(5000)));
     if (photos.length) {
       const { data } = await sb.storage.from('delivery-photos').createSignedUrls(photos.map((p) => p.path), 3600);
       (data || []).forEach((u, i) => { photos[i].url = u.signedUrl || null; });
