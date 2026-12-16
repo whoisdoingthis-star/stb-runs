@@ -300,6 +300,7 @@ export class LocalStore extends Base {
   async saveAccessCodes(route, codes) { LS.set(`stb.codes.${route}`, codes); }
   // Demo mode keeps a note that a photo was taken (the photo itself stays on the phone).
   async savePhoto(blob, meta) { LS.set('stb.demo.photos', [...LS.get('stb.demo.photos', []), { ...meta, taken_at: new Date().toISOString() }]); return null; }
+  async photoUrls() { return {}; } // demo mode keeps no photo files
   async loadPhotos(ids) { return LS.get('stb.demo.photos', []).filter((p) => ids.includes(p.run_id)); }
   async loadDestinations(keys) { return globalThis.__stbFakeDest ? globalThis.__stbFakeDest(keys) : {}; }
   // Demo mode has no routing; tests can hand in a route with window.__stbFakeRoute.
@@ -517,9 +518,17 @@ export class SupabaseStore extends Base {
     if (error) throw error;
     return path;
   }
+  /** Short-lived links to stored photos, so they can be looked at again. Returns { path: url }. */
+  async photoUrls(paths) {
+    if (!paths.length) return {};
+    try {
+      const { data } = await this.sb.storage.from('delivery-photos').createSignedUrls(paths, 3600);
+      return Object.fromEntries((data || []).filter((u) => u.signedUrl).map((u) => [u.path, u.signedUrl]));
+    } catch { return {}; }
+  }
   async loadPhotos(ids) {
     try {
-      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name').in('run_id', ids);
+      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name, path, added_later').in('run_id', ids);
       if (error) throw error;
       return data;
     } catch { return []; }

@@ -103,6 +103,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0096 | [Simon's lane check runs his build as CommonJS](0096-simon-build-runs-as-commonjs.md) | 2026-12-15 | Accepted |
 | 0103 | [Codex pictures of Stan on empty Runs screens, and a new home-screen icon](0103-codex-pictures-of-stan.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
 | 0106 | [Magazines aren't held to the morning deadline](0106-magazines-not-held-to-deadline.md) | 2026-12-16 | Accepted |
+| 0099 | [Tapping a tile's photo shows the photos already taken](0099-tap-a-photo-to-see-it.md) | 2026-12-16 | Accepted |
 | 0107 | [A correction can replace a catch-up tick made away from the address](0107-corrections-replace-a-catch-up-tick.md) | 2026-12-16 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
