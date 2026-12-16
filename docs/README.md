@@ -15,6 +15,7 @@
 | [Data model](data-model.md) | Database tables and security |
 | [Setup](setup.md) | Building it from nothing, and local development |
 | [Runbook](runbook.md) | Fixing problems and routine jobs |
+| [Slack archive](slack-archive.md) | The weekly task that keeps Slack messages in a Google Sheet |
 | [Decisions](decisions/README.md) | Why things are the way they are |
 | [Route optimisation](route-optimisation.md) | What kind of routing problem ours is, what the research says, and how Stan will solve it |
 | [Voice builds](voice-builds.md) | How a change asked for on a voice call gets built, checked, reviewed and published |
