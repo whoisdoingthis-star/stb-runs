@@ -156,11 +156,11 @@ If you do a run on the **paper sheet**, that's fine: Mike closes it in Dispatch 
 - Unit numbers read the way you'd say them: **12** with **Unit 2C** underneath, **87** with **Suite 1**.
 
 ### Late magazines
-Sometimes a magazine isn't at the depot in time. A dispatcher taps **Late mags…** next to the day on the Runs page, picks the magazine and which runs, and chooses:
+Sometimes a magazine isn't at the depot in time, or there aren't enough copies. On a run with a magazine on it, tap **Late mag** in the bottom bar (or **Problem → Magazine late** on one stop). Say why (not at the depot, came in after we left, not enough copies, other), pick the magazine, and choose:
 - **Deliver tomorrow**: it comes off today's tiles and turns up on the same run tomorrow, at its usual place, with an orange **LATE MAG** note saying "held over from" the day it missed.
 - **Special run later today**: it comes off this morning's tiles and becomes its own run, called **Special run**, on the Runs page. Open it and tick it like any other run. Each tile says which run it came from.
 
-On the morning it missed, a tile that still has a paper on it shows **LATE MAG** and where the magazine went; a tile that only had the magazine isn't shown. Changed your mind? **Late mags…** → **Undo** puts it back.
+On the morning it missed, a tile that still has a paper on it shows **LATE MAG** and where the magazine went; a tile that only had the magazine isn't shown. **Late mags…** next to the day on the Runs page does the same for all of that day's runs. Changed your mind? Open it again and tap **Undo** on the one you did (a dispatcher can undo any).
 
 ### Tile colours
 | Looks like | Means |

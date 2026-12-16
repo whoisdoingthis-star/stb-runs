@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { applyLate, adjustSummary, magazinesOn, makeLateItem, specialRunLines, specialSummary, nextSpecialRoute, isMagazine, specialName, describeLate } from '../js/late.js';
+import { LATE_REASONS, applyLate, adjustSummary, magazinesOn, makeLateItem, specialRunLines, specialSummary, nextSpecialRoute, isMagazine, specialName, describeLate } from '../js/late.js';
 let failed = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
 
@@ -65,5 +65,18 @@ t('special: the Special run itself is never stripped of its magazine', () => { c
 t('special: the next free name is used when there is already one that day', () => { assert.equal(nextSpecialRoute(['HOWICK06']), 'SPECIAL1'); assert.equal(nextSpecialRoute(['HOWICK06', 'SPECIAL1']), 'SPECIAL2'); });
 t('special runs are not offered as a source of late magazines', () => assert.equal(magazinesOn([{ run: { route: 'SPECIAL1', delivery_date: '2026-12-14' }, lines: specialRunLines(sp, 'x') }]).length, 0));
 t('each late item reads in plain words', () => { assert.match(describeLate(roll), /^WD: 4 copies to 4 addresses from Run 6, Run 10, rolled to Tue/); assert.match(describeLate(sp), /on Special run today/); });
+
+t('a driver can roll just some stops, with a reason code like a couldn’t-deliver reason', () => {
+  const keys = new Set(['HOWICK|COOK STREET|13']);
+  assert.deepEqual(magazinesOn([run6], [], keys)[0].byRoute.HOWICK06, { copies: 1, stops: 1 });
+  const one = makeLateItem({ id: 'L9', fromDate: '2026-12-14', pub: 'WD', mode: 'next_day', routes: ['HOWICK06'], runs: mon, by: 'Gagan', reason: 'short', keys });
+  assert.equal(one.lines.length, 1); assert.equal(one.reason, 'short');
+  assert.deepEqual(applyLate(run6.run, run6.lines, [one]).map((l) => l.number), ['5', '9', '2'], 'the other WD stop still gets its copy today');
+  assert.deepEqual(applyLate(run6.run, run6.lines, [one])[1].parts.map((p) => p.pub), ['NZH', 'WD'], '9 Cook Street keeps its WD');
+  assert.equal(magazinesOn([run6], [one])[0].byRoute.HOWICK06.stops, 1, 'the rest of the run can still be rolled');
+  assert.match(describeLate(one), /^WD \(not enough copies\): 1 copy/);
+  assert.throws(() => makeLateItem({ fromDate: '2026-12-14', pub: 'WD', mode: 'next_day', routes: ['HOWICK06'], runs: mon, reason: 'lost' }));
+  assert.ok(Object.keys(LATE_REASONS).includes('not_at_depot'));
+});
 
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

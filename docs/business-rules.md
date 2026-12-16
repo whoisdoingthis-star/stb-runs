@@ -92,6 +92,7 @@ Some customers report non-delivery when the paper was delivered. Practice: photo
 A magazine that misses the normal cutoff is delivered one of two ways, chosen by a dispatcher for each magazine and the runs it came on ([decision 0104](decisions/0104-late-magazines.md)):
 - **Next day:** it drops into the same run the next day, at its address's usual place (on the address's tile if it is on that day's sheet, marked *held over*; otherwise a tile of its own placed with its street).
 - **Special run:** later the same day, as a run of its own (**Special run**) that can take that magazine from any or all of the day's runs, run by run in the usual order.
+- **Who:** a driver does it directly from the run (its own **Late mag** button, or **Problem → Magazine late** on a stop), with a reason code: not at the depot, came in after we left, not enough copies, other. Whole run or just one stop. Undo: whoever did it, or a dispatcher. (Mike, 16 Dec 2026)
 - Either way it comes off that morning's tiles, with a **LATE MAG** note saying where it went; a tile left with nothing on it is not shown. "Magazine" = anything but the Herald and the Sunday Star-Times. The sheet itself is never changed, so a sheet read again keeps the change. Undo puts it back. — `js/late.js`, `late_items`
 
 ## Run sheets every evening (Mike, 11 Dec 2026)

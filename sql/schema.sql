@@ -3008,7 +3008,8 @@ end $$;
 -- usual place) or goes on a Special run later the same day (mode special: a run of its own, route
 -- SPECIAL1, SPECIAL2…, made from that magazine on any of the day's runs). The sheets are never changed:
 -- `lines` keeps a copy of the addresses and copies taken off, and the app lays it over the runs.
--- Members read; dispatchers add and undo (cancelled_at). Never deleted.
+-- Anyone on the list reads and adds one (a driver does it from the run, Mike 16 Dec 2026) in their own login;
+-- the person who added it or a dispatcher undoes it (cancelled_at). Never deleted.
 -- ---------------------------------------------------------------
 create table if not exists public.late_items (
   id             uuid primary key default gen_random_uuid(),
@@ -3021,21 +3022,25 @@ create table if not exists public.late_items (
   special_route  text check (special_route is null or special_route ~ '^SPECIAL[0-9]+$'),
   special_run_id text references public.runs(id) on delete set null,
   note           text check (note is null or char_length(note) <= 300),
+  reason         text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'other')),   -- a reason code, like a couldn't-deliver reason
   created_by     text,
+  created_by_id  uuid default auth.uid(),
   created_at     timestamptz not null default now(),
   cancelled_at   timestamptz,
   cancelled_by   text,
   check ((mode = 'next_day' and to_date = from_date + 1 and special_route is null)
       or (mode = 'special' and to_date = from_date and special_route is not null))
 );
+alter table public.late_items add column if not exists reason text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'other'));
+alter table public.late_items add column if not exists created_by_id uuid default auth.uid();
 create index if not exists late_items_from_idx on public.late_items (from_date);
 create index if not exists late_items_to_idx on public.late_items (to_date);
 alter table public.late_items enable row level security;
 drop policy if exists late_items_read on public.late_items;
 create policy late_items_read on public.late_items for select to authenticated using (public.is_member());
 drop policy if exists late_items_add on public.late_items;
-create policy late_items_add on public.late_items for insert to authenticated with check (public.is_dispatcher() and cancelled_at is null);
+create policy late_items_add on public.late_items for insert to authenticated with check (public.is_member() and cancelled_at is null and created_by_id = auth.uid());
 drop policy if exists late_items_undo on public.late_items;
-create policy late_items_undo on public.late_items for update to authenticated using (public.is_dispatcher()) with check (public.is_dispatcher());
+create policy late_items_undo on public.late_items for update to authenticated using (public.is_dispatcher() or (public.is_member() and created_by_id = auth.uid())) with check (public.is_dispatcher() or (public.is_member() and created_by_id = auth.uid()));
 -- A Special run says where it came from in runs.source.
 comment on column public.runs.source is 'upload (loaded in the app), auto (the evening fetch) or special (a Special run of late magazines, decision 0104)';

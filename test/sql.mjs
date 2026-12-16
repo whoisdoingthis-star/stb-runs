@@ -539,9 +539,15 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-14','WD','special','{HOWICK06}','Mike')`); } catch { bad = true; }
   check('a same-day late item must name its Special run', bad);
   await as('lisa@example.com');
-  const lisaRole = (await db.query(`select public.is_dispatcher() d`)).rows[0].d;
-  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK06}','Lisa')`); } catch { bad = true; }
-  check('only a dispatcher can mark a magazine late; everyone on the list can see it', (lisaRole || bad) && (await db.query(`select count(*)::int n from late_items`)).rows[0].n >= 1);
+  await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,reason,created_by) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK08}','short','Lisa')`);
+  check('anyone on the list can mark a magazine late from their run, with a reason code (Mike 16 Dec)', (await db.query(`select count(*)::int n from late_items where created_by = 'Lisa'`)).rows[0].n === 1);
+  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,reason) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK08}','lost')`); } catch { bad = true; }
+  check('only the known reason codes', bad);
+  await db.query(`update late_items set cancelled_at = now() where pub = 'TVG'`);
+  check('you can undo your own', (await db.query(`select count(*)::int n from late_items where pub = 'TVG' and cancelled_at is not null`)).rows[0].n === 1);
+  await db.query(`update late_items set cancelled_at = now() where pub = 'WD'`);
+  await as('mike@example.com');
+  check('a driver can’t undo someone else’s (a dispatcher can)', (await db.query(`select count(*)::int n from late_items where pub = 'WD' and cancelled_at is null`)).rows[0].n === 1);
   await as('mike@example.com');
 }
 

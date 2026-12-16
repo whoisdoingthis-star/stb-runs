@@ -1116,3 +1116,5 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .rh.slim .rh-slim { display: flex; }
 .rh.slim .rh-title, .rh.slim .rh-prog, .rh.slim .rh-fold { display: none; }
 .rh.slim + .check-slot { display: none; }   /* Stan's suggestions wait behind the line and badge until the header is opened */
+.seg.late-reasons { display: grid; grid-template-columns: 1fr 1fr; }
+.seg.late-reasons button { white-space: normal; min-height: 44px; }

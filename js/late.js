@@ -24,6 +24,14 @@ export function nextSpecialRoute(routesThatDay) {
   for (let i = 1; ; i++) if (!used.has(`${SPECIAL_PREFIX}${i}`)) return `${SPECIAL_PREFIX}${i}`;
 }
 
+/** Why a magazine is late: a reason code, like a couldn't-deliver reason (Mike, 16 Dec 2026). */
+export const LATE_REASONS = {
+  not_at_depot: 'Not at the depot',
+  arrived_late: 'Came in after we left',
+  short: 'Not enough copies',
+  other: 'Other',
+};
+
 /** Daily papers always arrive with the run; everything else is a magazine that can be late. */
 const PAPERS = new Set(['NZH', 'NZHR', 'SST', 'SSTR']);
 export const isMagazine = (pub) => !!pub && !PAPERS.has(pub);
@@ -38,13 +46,14 @@ const runName = (route) => (isSpecialRoute(route) ? specialName(route) : String(
  * What could be marked late on a day: each magazine on the day's runs, with its copies and addresses per run.
  * `runs` = [{ run, lines }] for one delivery day. Items already late are left out of the counts.
  */
-export function magazinesOn(runs, items = []) {
+export function magazinesOn(runs, items = [], keys = null) {
   const out = {};
   for (const { run, lines } of runs) {
     if (isSpecialRoute(run.route)) continue;
-    const taken = new Set(items.filter((x) => !x.cancelled_at && x.from_date === run.delivery_date && x.routes.includes(run.route)).map((x) => x.pub));
+    const taken = new Set(items.filter((x) => !x.cancelled_at && x.from_date === run.delivery_date).flatMap((x) => x.lines.filter((a) => a.route === run.route).map((a) => `${x.pub}|${a.address_key}`)));
     for (const l of lines) for (const p of partsOf(l)) {
-      if (!isMagazine(p.pub) || taken.has(p.pub) || p.late) continue;
+      if (keys && !keys.has(l.address_key)) continue;
+      if (!isMagazine(p.pub) || taken.has(`${p.pub}|${l.address_key}`) || p.late) continue;
       const m = (out[p.pub] ||= { pub: p.pub, copies: 0, stops: 0, byRoute: {} });
       const r = (m.byRoute[run.route] ||= { copies: 0, stops: 0 });
       m.copies += p.qty; m.stops += 1; r.copies += p.qty; r.stops += 1;
@@ -58,13 +67,15 @@ export function magazinesOn(runs, items = []) {
  * `runs` = [{ run, lines }] for the day it missed. Keeps a copy of each address and its copies,
  * in the order the runs are listed and each run's sheet order.
  */
-export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = null, id = null, specialRoute = null }) {
+export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = null, id = null, specialRoute = null, reason = null, keys = null }) {
+  if (reason && !LATE_REASONS[reason]) throw new Error(`Unknown late reason: ${reason}`);
   if (!['next_day', 'special'].includes(mode)) throw new Error(`Unknown late mode: ${mode}`);
   const lines = [];
   for (const route of routes) {
     const d = runs.find((x) => x.run.route === route && x.run.delivery_date === fromDate);
     if (!d) continue;
     for (const l of d.lines) {
+      if (keys && !keys.has(l.address_key)) continue;   // just some stops (e.g. not enough copies)
       const qty = partsOf(l).filter((p) => p.pub === pub && !p.late).reduce((t, p) => t + p.qty, 0);
       if (qty) lines.push({ route, address_key: l.address_key, street: l.street, number: l.number, side: l.side || null, seq: l.seq, block: l.block ?? 0, qty, note: l.note || null, only: partsOf(l).every((p) => p.pub === pub) });
     }
@@ -73,7 +84,7 @@ export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = nul
     id, from_date: fromDate, pub, mode, routes: [...routes],
     to_date: mode === 'next_day' ? dayAfter(fromDate) : fromDate,
     special_route: mode === 'special' ? specialRoute : null,
-    lines, note, created_by: by, created_at: new Date().toISOString(), cancelled_at: null,
+    lines, note, reason, created_by: by, created_at: new Date().toISOString(), cancelled_at: null,
   };
 }
 
@@ -136,7 +147,7 @@ export function applyLate(run, lines, items) {
   let out = [];
   for (const src of lines) {
     const l = { ...src, parts: partsOf(src).map((p) => ({ ...p })), flags: [...(src.flags || [])] };
-    const gone = held.filter((x) => l.parts.some((p) => p.pub === x.pub && !p.late));
+    const gone = held.filter((x) => l.parts.some((p) => p.pub === x.pub && !p.late) && x.lines.some((a) => a.route === run.route && a.address_key === l.address_key));
     if (gone.length) {
       l.parts = l.parts.filter((p) => p.late || !gone.some((x) => x.pub === p.pub));
       for (const x of gone) l.flags.push({ type: 'late', text: `${x.pub} is late: it goes ${whereTo(x)}` });
@@ -194,5 +205,5 @@ export function adjustSummary(run, items) {
 export function describeLate(x) {
   const copies = x.lines.reduce((t, l) => t + l.qty, 0);
   const from = x.routes.map(runName).join(', ');
-  return `${x.pub}: ${copies} cop${copies === 1 ? 'y' : 'ies'} to ${new Set(x.lines.map((l) => l.address_key)).size} addresses from ${from}, ${x.mode === 'next_day' ? `rolled to ${shortDay(x.to_date)}` : `on ${x.special_route ? specialName(x.special_route) : 'a Special run'} today`}`;
+  return `${x.pub}${x.reason && LATE_REASONS[x.reason] ? ` (${LATE_REASONS[x.reason].toLowerCase()})` : ''}: ${copies} cop${copies === 1 ? 'y' : 'ies'} to ${new Set(x.lines.map((l) => l.address_key)).size} addresses from ${from}, ${x.mode === 'next_day' ? `rolled to ${shortDay(x.to_date)}` : `on ${x.special_route ? specialName(x.special_route) : 'a Special run'} today`}`;
 }

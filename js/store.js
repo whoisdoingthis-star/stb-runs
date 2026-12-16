@@ -531,7 +531,7 @@ export class SupabaseStore extends Base {
       const { error: sErr } = await this.sb.from('runs').update({ summary: specialSummary(lines, x.pub), updated_at: new Date().toISOString() }).eq('id', run.id);
       if (sErr) throw sErr;
     }
-    const { data, error } = await this.sb.from('late_items').insert({ from_date: x.from_date, to_date: x.to_date, pub: x.pub, mode: x.mode, routes: x.routes, lines: x.lines, special_route: x.special_route, special_run_id: x.special_run_id || null, note: x.note, created_by: this.me?.name || x.created_by }).select('*').single();
+    const { data, error } = await this.sb.from('late_items').insert({ from_date: x.from_date, to_date: x.to_date, pub: x.pub, mode: x.mode, routes: x.routes, lines: x.lines, special_route: x.special_route, special_run_id: x.special_run_id || null, note: x.note, reason: x.reason || null, created_by: this.me?.name || x.created_by }).select('*').single();
     if (error) { if (x.special_run_id) await this.sb.from('runs').delete().eq('id', x.special_run_id); throw error; }
     return data;
   }
