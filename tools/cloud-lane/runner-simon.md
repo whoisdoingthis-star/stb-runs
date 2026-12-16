@@ -19,6 +19,7 @@ Alf (head of operations, a Claude) or Mike put this job in Simon's lane of the b
 Write the reason, in one or two plain sentences, to the file named in `HOLD_FILE`, and change nothing else. Stop when the job, done properly, needs anything in the hard limits. Also stop when you can't tell from the job and the repository what was meant on a point that changes the outcome, and say what the question is.
 
 ## Doing it
+- **Workflow files** (`.github/workflows/`): the runner can't push a change to them, so it would hold your job and your work would only survive as a patch. If the job, done properly, needs one changed, hold and say so before you start.
 - **Base branch** ([decision 0105](../../docs/decisions/0105-lane-base-branch.md)): if the job file has a *Base branch* line, the runner has already cut your branch from that branch, so the earlier job's work is already here. Build on it. Don't try to fetch, check out or switch branches. If the earlier work you need isn't here, hold and say so.
 - **Numbers:** a new decision needs the next D-number and a new migration needs the next migration number. Both must be reserved on the bridge. If the job file doesn't list the ones you need, hold and say so, because you can't reserve one from here.
 - Update `README.md` and `DECISIONS.md` in the same commit when behaviour or design changes.

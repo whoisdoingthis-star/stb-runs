@@ -35,6 +35,7 @@ jobs:
       CLAUDE_OUT: ${{ github.workspace }}/bridge-job/claude.json
       LANE_DIR: ${{ github.workspace }}/../lane-tools          # outside the folders Claude works in
       LANE_JS: ${{ github.workspace }}/../lane-tools/cloud-lane.mjs
+      PUSH_FILE: ${{ github.workspace }}/../lane-tools/push.md
     steps:
       - uses: actions/checkout@v4
         with:
@@ -148,30 +149,43 @@ jobs:
           FROM: ${{ steps.ready.outputs.from }}
 
       # Work is never merged or pushed to main: it goes on its own branch, as a draft pull request for Mike.
+      # A job that changes workflow files is held, not pushed: GitHub refuses those from the lane's token. A refused push
+      # or a pull request that can't be opened also holds the job, with git's own words, never "done" (run 49751084565).
       - name: Keep it on a branch, as a draft pull request
         id: branch
         if: always() && steps.claude.outputs.built == 'true'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          b="bridge/${{ steps.next.outputs.code }}"
-          if [ -n "${{ steps.next.outputs.repo }}" ]; then
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${{ steps.next.outputs.repo }}.git" "HEAD:refs/heads/$b"
-          else
-            git push origin "HEAD:refs/heads/$b"
-          fi
-          echo "name=$b" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          b="bridge/$CODE"
+          if [ -n "$REPO" ]; then export PUSH_REMOTE="https://x-access-token:${GH_TOKEN}@github.com/$REPO.git"; else export PUSH_REMOTE=origin; export PATCH_FILE="$LANE_DIR/bridge-$CODE.patch"; fi
+          node "$LANE_JS" push
+          if [ -s "$PUSH_FILE" ]; then exit 0; fi
           printf 'Bridge job %s, done by the cloud lane on GitHub (decision 0087). Checks: %s.\n\nThe summary is in the bridge note for this job. Draft: Mike merges.\n' \
-            "${{ steps.next.outputs.code }}" "${{ steps.checks.outcome }}" > "$GITHUB_WORKSPACE/bridge-job/pr.md"
+            "$CODE" "${{ steps.checks.outcome }}" > "$GITHUB_WORKSPACE/bridge-job/pr.md"
           if [ -n "$BASE_BRANCH" ]; then
             printf '\nStacked on `%s` (decision 0105): this branch was cut from it, not from main, so until that branch is merged this pull request also shows its commits. Merge `%s` first.\n' \
               "$BASE_BRANCH" "$BASE_BRANCH" >> "$GITHUB_WORKSPACE/bridge-job/pr.md"
           fi
-          url=$(gh pr create --repo "${{ steps.next.outputs.repo || github.repository }}" --draft --base main --head "$b" --title "Bridge job ${{ steps.next.outputs.code }}: $(git log -1 --format=%s)" --body-file "$GITHUB_WORKSPACE/bridge-job/pr.md") || true
-          echo "pr=$url" >> "$GITHUB_OUTPUT"
+          if url=$(gh pr create --repo "${REPO:-$GITHUB_REPOSITORY}" --draft --base main --head "$b" --title "Bridge job $CODE: $(git log -1 --format=%s)" --body-file "$GITHUB_WORKSPACE/bridge-job/pr.md" 2> "$LANE_DIR/pr.err"); then
+            echo "pr=$url" >> "$GITHUB_OUTPUT"
+          else
+            PR_ERR="$LANE_DIR/pr.err" node "$LANE_JS" pr-failed
+          fi
         env:
           GH_TOKEN: ${{ steps.next.outputs.repo != '' && secrets.OLLIE_REPO_TOKEN || github.token }}
+          CODE: ${{ steps.next.outputs.code }}
+          REPO: ${{ steps.next.outputs.repo }}
+          FROM: ${{ steps.ready.outputs.from }}
           BASE_BRANCH: ${{ steps.next.outputs.base }}
+
+      # Only Stan's own work (this public repository): Ollie's and Simon's repositories are private.
+      - name: Save the commits the lane couldn't push
+        if: always() && steps.next.outputs.repo == '' && steps.branch.outputs.patch != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-${{ steps.next.outputs.code }}-patch
+          path: ${{ steps.branch.outputs.patch }}
+          retention-days: 7
 
       - name: Record how it went
         if: always() && steps.next.outputs.has == 'true'

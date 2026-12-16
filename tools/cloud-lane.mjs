@@ -2,6 +2,8 @@
 //   node tools/cloud-lane.mjs next          claim the next job (cloud lane, then Stan's lane); writes the job to $JOB_FILE
 //   node tools/cloud-lane.mjs should-stop   prints "stop" if the job was cancelled or the kill switch is on
 //   node tools/cloud-lane.mjs prepare       in the job's repository: cut bridge/<code> from main, or from the job's base branch (0105)
+//   node tools/cloud-lane.mjs push          push bridge/<code>, or say in $PUSH_FILE why it wasn't (never "done" then)
+//   node tools/cloud-lane.mjs pr-failed     the draft pull request couldn't be opened: say so in $PUSH_FILE
 //   node tools/cloud-lane.mjs finish        record how it ended, with the bridge's own finish function
 // Needs SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY. Claude never gets them. The logs are public, so this prints only
 // job codes, lanes and statuses: never the request, the summary or anything Claude wrote.
@@ -93,13 +95,17 @@ export const waitsFor = (lane, { hasKey, hasRepo }) => {
 };
 
 /** How a job ended. Returns the status for the bridge's finish function, and the summary or the reason it was held. */
-export function outcome({ mode, presetWhy, holdText, claude, built, checks, summary, branch, pr, lane }) {
+export function outcome({ mode, presetWhy, holdText, claude, built, checks, summary, branch, pr, lane, pushHeld }) {
   if (mode === 'ping') return { status: 'done', summary: 'Pong from the cloud lane on GitHub Actions.' };
   if (mode === 'hold') return { status: 'held', held: presetWhy || 'Held by the runner.' };
   if (claude === 'stopped') return { status: 'paused', held: 'Stopped: the job was cancelled or the bridge was paused.' };   // a cancelled job stays cancelled in the bridge
   if (holdText) return { status: 'held', held: holdText.slice(0, 2000), summary: summary || null };
-  if (claude === 'timeout') return { status: lane === 'cloud' ? 'timed_out' : 'failed', held: 'Ran out of time before finishing.' + (branch ? ` Work so far is on ${branch}.` : '') };
-  if (claude !== 'success') return { status: 'failed', held: 'Claude did not finish (it stopped with an error).' };
+  const notPushed = pushHeld ? ` ${pushHeld}` : '';
+  if (claude === 'timeout') return { status: lane === 'cloud' ? 'timed_out' : 'failed', held: ('Ran out of time before finishing.' + (branch ? ` Work so far is on ${branch}.` : '') + notPushed).slice(0, 2000) };
+  if (claude !== 'success') return { status: 'failed', held: ('Claude did not finish (it stopped with an error).' + notPushed).slice(0, 2000) };
+  // Work that isn't on GitHub isn't done (run 49751084565: the push was refused and the job was still recorded as done).
+  if (mode === 'repo' && built && pushHeld) return { status: 'held', held: pushHeld.slice(0, 2000), summary: summary || null };
+  if (mode === 'repo' && built && !branch && !pr) return { status: 'held', held: 'Work was built but the lane did not push it, so nothing is on GitHub. See the run log.', summary: summary || null };
   const where = [pr && `Draft pull request: ${pr}`, !pr && branch && `Branch: ${branch}`].filter(Boolean).join(' ');
   if (mode === 'repo' && built && checks !== 'success') return { status: 'held', held: 'The checks failed, so this needs a look before anything else.' + (where ? ' ' + where : ''), summary: summary || null };
   return { status: 'done', summary: ((summary || 'Done.').slice(0, 3400) + (where ? `\n\n${where}` : '')) };
@@ -130,6 +136,44 @@ export function prepareBranch({ cwd = '.', code, base = '', repo = '' }) {
   git('checkout', '--no-track', '-b', mine, sha);
   return { from: sha };
 }
+
+/** The plain line from git's own error output that says what went wrong, with any credentials taken out. */
+export function gitErrorLine(stderr) {
+  const lines = String(stderr || '').replace(/https?:\/\/[^@\s/]*@/g, 'https://').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const line = lines.find((l) => /remote rejected|\[rejected\]/.test(l)) || lines.find((l) => /^(error|fatal|remote: error):?/i.test(l)) || lines[lines.length - 1] || 'no error text';
+  return line.slice(0, 300);
+}
+const WORKFLOWS_HOLD = (code, what) => `${what} The lane can't change workflow files (.github/workflows/): its GitHub token isn't allowed to. Push job ${code}'s work from an attended laptop session instead.`;
+/** Why a push failed, in plain words, quoting git's error line. */
+export function pushProblem(stderr, code, branch) {
+  const line = gitErrorLine(stderr);
+  if (/workflows?\b.*permission|without `?workflows?`? permission/i.test(String(stderr))) return WORKFLOWS_HOLD(code, `GitHub refused the push of ${branch}: "${line}".`);
+  return `The lane couldn't push ${branch}, so nothing is on GitHub: "${line}". Look at the run, then re-queue the job.`;
+}
+/** Files under .github/workflows/ that the job's own commits change (from where its branch was cut). */
+export function workflowChanges(cwd, from) {
+  const out = gitIn(cwd)('diff', '--name-only', `${from}..HEAD`, '--', '.github/workflows');
+  return out ? out.split('\n').filter(Boolean) : [];
+}
+/**
+ * Push bridge/<code> (decision 0087), but first look for changes to workflow files: GitHub refuses those from the lane,
+ * so they are held before pushing, with the commits saved as a patch when `patchFile` is given.
+ * Returns { branch, sha } or { held }.
+ */
+export function pushBranch({ cwd = '.', code, from = 'origin/main', remote = 'origin', patchFile = '' }) {
+  const git = gitIn(cwd); const branch = `bridge/${code}`;
+  const wf = workflowChanges(cwd, from);
+  if (wf.length) {
+    let saved = '';
+    if (patchFile) { try { fs.writeFileSync(patchFile, git('format-patch', '--stdout', `${from}..HEAD`) + '\n'); saved = ` Its commits are saved with the GitHub run for 7 days, as bridge-${code}-patch (apply with git am).`; } catch { saved = ''; } }
+    return { held: WORKFLOWS_HOLD(code, `This job changed ${wf.join(', ')}, so the lane didn't push it.${saved}`), patch: saved ? patchFile : '' };
+  }
+  try { execFileSync('git', ['push', remote, `HEAD:refs/heads/${branch}`], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }); }
+  catch (e) { return { held: pushProblem(e.stderr || e.message, code, branch) }; }
+  return { branch, sha: git('rev-parse', 'HEAD') };
+}
+/** The branch is pushed but the draft pull request couldn't be opened. */
+export const prProblem = (stderr, branch) => `${branch} is pushed, but the lane couldn't open its draft pull request: "${gitErrorLine(stderr)}". Open it by hand from ${branch}.`;
 
 /** The finish call for a job's lane: the cloud lane and the build lanes each have their own (0081, 0086). */
 export function finishCall(lane, id, o, branch, sha) {
@@ -173,6 +217,14 @@ if (cmd === 'next') {
     if (process.env.HOLD_FILE) fs.writeFileSync(process.env.HOLD_FILE, r.held);
     console.log(`Job ${process.env.CODE}: held before starting (base branch).`); out('held', 'true');
   } else { out('held', 'false'); out('from', r.from); }
+} else if (cmd === 'push') {
+  // Run in the job's repository by "Keep it on a branch". PUSH_REMOTE carries the token for Ollie's and Simon's repositories.
+  const r = pushBranch({ code: process.env.CODE, from: process.env.FROM || 'origin/main', remote: process.env.PUSH_REMOTE || 'origin', patchFile: process.env.PATCH_FILE || '' });
+  if (r.held) { if (process.env.PUSH_FILE) fs.writeFileSync(process.env.PUSH_FILE, r.held); console.log(`Job ${process.env.CODE}: not pushed, held.`); out('pushed', 'false'); if (r.patch) out('patch', fs.realpathSync(r.patch)); }
+  else { out('pushed', 'true'); out('name', r.branch); out('sha', r.sha); }
+} else if (cmd === 'pr-failed') {
+  if (process.env.PUSH_FILE) fs.writeFileSync(process.env.PUSH_FILE, prProblem(read(process.env.PR_ERR), `bridge/${process.env.CODE}`));
+  console.log(`Job ${process.env.CODE}: the draft pull request wasn't opened, held.`);
 } else if (cmd === 'should-stop') {
   const id = process.env.JOB_ID; if (!id || !URL_ || !KEY) process.exit(0);
   try {
@@ -188,7 +240,7 @@ if (cmd === 'next') {
   const o = outcome({
     mode: process.env.MODE, presetWhy: holdFromNext, holdText: process.env.MODE === 'hold' ? '' : read(process.env.HOLD_FILE),
     claude: process.env.CLAUDE_RESULT, built: process.env.BUILT === 'true', checks: process.env.CHECKS,
-    summary, branch: process.env.BRANCH, pr: process.env.PR_URL, lane: process.env.LANE,
+    summary, branch: process.env.BRANCH, pr: process.env.PR_URL, lane: process.env.LANE, pushHeld: read(process.env.PUSH_FILE),
   });
   const { fn, args } = finishCall(process.env.LANE, id, o, process.env.BRANCH, process.env.COMMIT_SHA);
   let ok = false; try { ok = await rpc(fn, args); } catch (e) { console.log(`Couldn't record it: ${e.message}`); }

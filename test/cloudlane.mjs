@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, chmodSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 const here = dirname(fileURLToPath(import.meta.url));
 const helper = resolve(here, '../tools/cloud-lane/commonjs-folder.sh');
-import { classify, needsClaude, outcome, finishCall, quietNow, LANES, OTHER_REPOS, waitsFor, baseBranchProblem, prepareBranch } from '../tools/cloud-lane.mjs';
+import { classify, needsClaude, outcome, finishCall, quietNow, LANES, OTHER_REPOS, waitsFor, baseBranchProblem, prepareBranch, pushBranch, pushProblem, prProblem, gitErrorLine } from '../tools/cloud-lane.mjs';
 let failed = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
 t('a ping needs no Claude and is answered straight away', () => {
@@ -177,6 +177,84 @@ t('the job’s Claude still can’t fetch, check out or switch branches: only th
       assert.equal(prepareBranch({ cwd: w, code: 'AB12CD', base: 'claude/step-one' }).from, stepOne);
       const w2 = clone('w7'); g(w2, 'remote', 'set-url', 'origin', join(root, 'unreachable.git'));
       assert.match(prepareBranch({ cwd: w2, code: 'AB12CD', base: 'claude/never' }).held, /isn't on/);
+    });
+  } finally { rmSync(root, { recursive: true, force: true }); }
+}
+// ---- A push or pull request that fails holds the job, never done (run 49751084565, job 1B25B4) ----
+const REFUSED = `To https://github.com/whoisdoingthis-star/stb-runs\n ! [remote rejected] HEAD -> bridge/1B25B4 (refusing to allow a GitHub App to create or update workflow \`.github/workflows/cloud-lane.yml\` without \`workflows\` permission)\nerror: failed to push some refs to 'https://github.com/whoisdoingthis-star/stb-runs'`;
+t('a refused push holds the job, never done, even with Claude’s summary', () => {
+  const o = outcome({ mode: 'repo', claude: 'success', built: true, checks: 'success', summary: 'Did it.', lane: 'stan', pushHeld: pushProblem(REFUSED, '1B25B4', 'bridge/1B25B4') });
+  assert.equal(o.status, 'held'); assert.equal(o.summary, 'Did it.');
+  assert.match(o.held, /can't change workflow files/); assert.match(o.held, /attended laptop session/);
+  assert.match(o.held, /"! \[remote rejected\] HEAD -> bridge\/1B25B4 \(refusing to allow a GitHub App/);
+  assert.equal(finishCall('stan', 'j', o).args.p_status, 'held');
+});
+t('built work with no branch recorded is held, not done; work that was pushed is still done', () => {
+  assert.equal(outcome({ mode: 'repo', claude: 'success', built: true, checks: 'success', lane: 'stan' }).status, 'held');
+  assert.equal(outcome({ mode: 'repo', claude: 'success', built: true, checks: 'success', lane: 'stan', branch: 'bridge/AB12CD', pr: 'https://x/pr/1' }).status, 'done');
+  assert.equal(outcome({ mode: 'repo', claude: 'success', built: false, lane: 'stan' }).status, 'done');   // nothing built: unchanged (Alf's rule, 0094)
+  assert.equal(outcome({ mode: 'web', claude: 'success', lane: 'cloud' }).status, 'done');
+  const late = outcome({ mode: 'repo', claude: 'timeout', built: true, lane: 'stan', pushHeld: 'The lane couldn\'t push bridge/AB12CD, so nothing is on GitHub: "x".' });
+  assert.equal(late.status, 'failed'); assert.match(late.held, /Ran out of time[\s\S]*couldn't push bridge\/AB12CD/);
+});
+t('other push errors and a pull request that won’t open are held with git’s own words, and no token', () => {
+  const other = pushProblem(`To https://x-access-token:ghs_abc123@github.com/whoisdoingthis-star/ollie.git\n ! [rejected]        HEAD -> bridge/AB12CD (fetch first)\nerror: failed to push some refs to 'https://x-access-token:ghs_abc123@github.com/whoisdoingthis-star/ollie.git'`, 'AB12CD', 'bridge/AB12CD');
+  assert.match(other, /couldn't push bridge\/AB12CD/); assert.match(other, /\[rejected\]/); assert.doesNotMatch(other, /workflow/);
+  assert.doesNotMatch(gitErrorLine('fatal: unable to access \'https://x-access-token:ghs_abc123@github.com/o/r.git/\': 403'), /ghs_abc123/);
+  const pr = prProblem('GraphQL: Resource not accessible by integration (createPullRequest)\n', 'bridge/AB12CD');
+  assert.match(pr, /bridge\/AB12CD is pushed, but the lane couldn't open its draft pull request: "GraphQL: Resource not accessible/);
+  assert.equal(outcome({ mode: 'repo', claude: 'success', built: true, checks: 'success', lane: 'stan', branch: 'bridge/AB12CD', pushHeld: pr }).status, 'held');
+});
+t('the workflow pushes through the lane script and no longer ignores a failed pull request', () => {
+  const wf = readFileSync(join(here, '..', '.github/workflows/cloud-lane.yml'), 'utf8').replace(/\r/g, '');
+  assert.match(wf, /node "\$LANE_JS" push\n/); assert.match(wf, /node "\$LANE_JS" pr-failed/); assert.doesNotMatch(wf, /gh pr create[^\n]*\|\| true/);
+  assert.doesNotMatch(wf, /^\s+git push /m, 'every push goes through the lane script');
+  assert.match(wf, /PUSH_FILE:/); assert.match(wf, /upload-artifact/); assert.match(wf, /steps\.next\.outputs\.repo == '' && steps\.branch\.outputs\.patch/);
+});
+{
+  const root = mkdtempSync(join(tmpdir(), 'lane-push-'));
+  const g = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'init.defaultBranch=main', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+  const commit = (cwd, file, text) => { mkdirSync(dirname(join(cwd, file)), { recursive: true }); writeFileSync(join(cwd, file), text); g(cwd, 'add', '-A'); g(cwd, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', 'commit', '-m', `change ${file}`); };
+  try {
+    const origin = join(root, 'origin.git'); mkdirSync(origin); g(origin, 'init', '--bare', '-b', 'main');
+    const seed = join(root, 'seed'); mkdirSync(seed); g(seed, 'init', '-b', 'main'); commit(seed, 'a.txt', 'a\n'); commit(seed, '.github/workflows/ci.yml', 'on: push\n');
+    g(seed, 'remote', 'add', 'origin', origin); g(seed, 'push', 'origin', 'main');
+    const clone = (name, code) => { g(root, 'clone', '-q', origin, name); const w = join(root, name); g(w, 'config', 'user.name', 'Test'); g(w, 'config', 'user.email', 'test@example.com'); prepareBranch({ cwd: w, code }); return w; };
+    t('a job’s branch is pushed and its commit recorded (real git)', () => {
+      const w = clone('p1', 'AB12CD'); commit(w, 'docs/x.md', 'x\n');
+      const r = pushBranch({ cwd: w, code: 'AB12CD' });
+      assert.deepEqual(r, { branch: 'bridge/AB12CD', sha: g(w, 'rev-parse', 'HEAD') });
+      assert.equal(g(origin, 'rev-parse', 'refs/heads/bridge/AB12CD'), r.sha);
+    });
+    t('a job that changes a workflow file is held before pushing, with its commits saved as a patch', () => {
+      const w = clone('p2', 'CD34EF'); commit(w, 'docs/y.md', 'y\n'); commit(w, '.github/workflows/ci.yml', 'on: [push]\n');
+      const patch = join(root, 'bridge-CD34EF.patch');
+      const r = pushBranch({ cwd: w, code: 'CD34EF', patchFile: patch });
+      assert.match(r.held, /This job changed \.github\/workflows\/ci\.yml, so the lane didn't push it\./); assert.match(r.held, /attended laptop session/); assert.match(r.held, /bridge-CD34EF-patch/);
+      assert.throws(() => g(origin, 'rev-parse', '--verify', 'refs/heads/bridge/CD34EF'));
+      assert.equal(r.patch, patch); const text = readFileSync(patch, 'utf8'); assert.match(text, /Subject: \[PATCH 1\/2\]/); assert.match(text, /\.github\/workflows\/ci\.yml/);
+      const w2 = clone('p2b', 'CD34EF'); g(w2, 'am', patch); assert.equal(g(w2, 'rev-list', '--count', 'origin/main..HEAD'), '2');   // an attended session can pick it up
+    });
+    t('a workflow change only in the base branch, not the job’s own commits, is not the job’s (0105)', () => {
+      const s2 = join(root, 'seed'); g(s2, 'checkout', '-q', '-b', 'claude/wf', 'main'); commit(s2, '.github/workflows/ci.yml', 'on: [pull_request]\n'); g(s2, 'push', 'origin', 'claude/wf');
+      g(root, 'clone', '-q', origin, 'p3'); const w = join(root, 'p3'); g(w, 'config', 'user.name', 'Test'); g(w, 'config', 'user.email', 'test@example.com');
+      const { from } = prepareBranch({ cwd: w, code: 'EF56AB', base: 'claude/wf' }); commit(w, 'docs/z.md', 'z\n');
+      assert.equal(pushBranch({ cwd: w, code: 'EF56AB', from }).branch, 'bridge/EF56AB');
+    });
+    t('a push GitHub refuses holds the job with git’s own error line (real git, refusing hook)', () => {
+      const hook = join(origin, 'hooks', 'pre-receive');
+      writeFileSync(hook, '#!/bin/sh\necho "refusing to allow a GitHub App to create or update workflow \\`.github/workflows/cloud-lane.yml\\` without \\`workflows\\` permission" >&2\nexit 1\n'); chmodSync(hook, 0o755);
+      try {
+        const w = clone('p4', 'BC78DE'); commit(w, 'docs/q.md', 'q\n');
+        const r = pushBranch({ cwd: w, code: 'BC78DE' });
+        assert.match(r.held, /GitHub refused the push of bridge\/BC78DE: ".*\[remote rejected\]/); assert.match(r.held, /can't change workflow files/);
+        assert.throws(() => g(origin, 'rev-parse', '--verify', 'refs/heads/bridge/BC78DE'));
+      } finally { rmSync(hook, { force: true }); }
+    });
+    t('a push to an unreachable repository is held, not done', () => {
+      const w = clone('p5', 'DE90FA'); commit(w, 'docs/r.md', 'r\n');
+      const r = pushBranch({ cwd: w, code: 'DE90FA', remote: join(root, 'missing.git') });
+      assert.match(r.held, /couldn't push bridge\/DE90FA, so nothing is on GitHub/); assert.ok(!existsSync(join(root, 'missing.git')));
     });
   } finally { rmSync(root, { recursive: true, force: true }); }
 }
