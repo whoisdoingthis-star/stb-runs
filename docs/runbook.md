@@ -87,6 +87,9 @@ Cloud by default ([decision 0081](decisions/0081-cloud-lane-for-bridge-jobs.md),
 - **Alf sends a job:** `select bridge_dispatch('stan', 'title', 'what to do', 2, 'plan item: note id or decision', array['stb-decision']);`. Tier 1 plan or check, tier 2 in-plan build to a draft PR, tier 3 waits for Mike. Risky words raise it to tier 3 by themselves.
 - **Mike says yes to a tier 3 job:** `select bridge_allow('<code>');`, only on Mike's own words. **Look back:** `select * from bridge_dispatch_audit(14);`. **Stop everything:** `select bridge_pause(true);`.
 
+## The weekly Slack archive
+A scheduled Claude task copies Slack channel messages into a Google Sheet every Sunday evening. What it does, its rules and what to do if it fails: [Slack archive](slack-archive.md).
+
 ## Known open items
 - The end-of-day email needs a verified domain and a Resend key (above).
 - Rotate the Supabase secret key: it was shown in a screenshot during setup (8 Nov 2026). Kept for the proof of concept by choice.
