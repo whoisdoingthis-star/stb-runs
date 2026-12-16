@@ -408,6 +408,48 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
     await db.query(`select bridge_pause(false)`);
     const audit = (await db.query(`select * from bridge_dispatch_audit()`)).rows;
     check('dispatch: the audit lists every dispatch with its tier, plan item and numbers', audit.length === 3 && audit.some((a) => a.numbers === '0098' && a.plan_ref === 'note 54dca7de'));
+    // ---- A base branch for a lane job (decision 0105) ----
+    check('base branch: one bridge_enqueue and one bridge_dispatch after the schema ran twice (no ambiguous calls)',
+      (await one(`select count(*)::int n from pg_proc where proname = 'bridge_enqueue'`)).n === 1 && (await one(`select count(*)::int n from pg_proc where proname = 'bridge_dispatch'`)).n === 1);
+    const b1 = (await one(`select bridge_dispatch('stan', 'Step two of the hub', 'Build step two on step one', 2, 'note 2697ece2', '{}', 'Alf', 45, 'bridge/AB12CD') r`)).r;
+    const bj = await one(`select code, base_branch from bridge_jobs where title = 'Step two of the hub'`);
+    check('base branch: bridge_dispatch keeps the base branch as its last argument, and says so', bj.base_branch === 'bridge/AB12CD' && /on bridge\/AB12CD/.test(b1));
+    await db.query(`select bridge_dispatch(p_build => 'ollie', p_title => 'Step three', p_request => 'Build step three', p_tier => 1, p_plan_ref => 'note 2697ece2', p_base_branch => 'claude/hub-step-2.v1')`);
+    check('base branch: named arguments work', (await one(`select base_branch from bridge_jobs where title = 'Step three'`)).base_branch === 'claude/hub-step-2.v1');
+    await db.query(`select bridge_dispatch('simon', 'No base', 'Count drafts again', 1, 'note 915bbc45')`);
+    check('base branch: old calls without it still work, and leave it empty', (await one(`select base_branch from bridge_jobs where title = 'No base'`)).base_branch === null);
+    const ec = (await one(`select bridge_enqueue('cloud:stb-runs', 'stack on a voice build', 'claude', 'chat', false, 'Mike', 45, 80, false, null, 'voice-build/0f8fad5b-d9cb-469f-a165-70867728950e') c`)).c;
+    check('base branch: bridge_enqueue takes it too, and blank means none', (await one(`select base_branch from bridge_jobs where code = $1`, [ec])).base_branch === 'voice-build/0f8fad5b-d9cb-469f-a165-70867728950e'
+      && (await one(`select base_branch from bridge_jobs where code = $1`, [(await one(`select bridge_enqueue('cloud:web', 'plain web job', p_base_branch => '  ') c`)).c])).base_branch === null);
+    let refused = 0; const badNames = ['main', 'bridge/AB12C', 'bridge/AB12CDE', 'bridge/../main', 'claude/..', 'claude/a..b', 'claude/-x', 'claude/a b', 'claude/a/b', 'refs/heads/main', '-bridge/AB12CD', 'claude/x.lock', 'voice-build/123', 'voice-build/0F8FAD5B-D9CB-469F-A165-70867728950E', 'claude/a;rm', 'claude/a\nb', 'claude/' + 'a'.repeat(100)];
+    for (const n of badNames) { try { await db.query(`select bridge_dispatch('stan', 'Bad base', 'x x x', 1, 'note x', '{}', 'Alf', 45, $1)`, [n]); } catch { refused++; } }
+    check(`base branch: names the lane won't use are refused by the database (${refused}/${badNames.length})`, refused === badNames.length);
+    let direct = false; try { await db.query(`update bridge_jobs set base_branch = 'bridge/../x' where code = $1`, [ec]); } catch { direct = true; }
+    check('base branch: the table refuses a bad name written directly', direct);
+    check('base branch: the claim hands the lane the base branch', (await one(`select base_branch from bridge_claim_build('stan', 'actions')`))?.base_branch === 'bridge/AB12CD');
+    check('base branch: the new functions are server only (lesson L-015)',
+      !(await one(`select has_function_privilege('authenticated', 'public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int,text)', 'execute') p`)).p
+      && !(await one(`select has_function_privilege('authenticated', 'public.bridge_dispatch(text,text,text,int,text,text[],text,int,text)', 'execute') p`)).p);
+    await db.exec(`delete from bridge_jobs where build is not null or code = '${ec}'; delete from bridge_jobs where target = 'cloud:web' and request = 'plain web job';`);
+    // The proposed SQL for Alf (supabase/proposed-for-alf): the dry runs change nothing; applied, rollback then apply
+    // come back to the schema's own state.
+    const prop = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch.sql', 'utf8');
+    const back = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch-rollback.sql', 'utf8');
+    const apply = (f) => f.replace(/\nrollback;[^\n]*\n?$/i, '\ncommit;\n');
+    check('proposed SQL: both files end in a ROLLBACK dry run', /\nrollback;[^\n]*\n?$/i.test(prop) && /\nrollback;[^\n]*\n?$/i.test(back));
+    await db.exec(back);
+    check('proposed SQL: the rollback dry run changes nothing', (await one(`select count(*)::int n from information_schema.columns where table_name = 'bridge_jobs' and column_name = 'base_branch'`)).n === 1);
+    await db.exec(apply(back));
+    const sig = async (fn) => (await one(`select pronargs::int n from pg_proc where proname = $1`, [fn])).n;
+    check('proposed SQL: the rollback puts back the 10- and 8-argument functions and removes the column',
+      await sig('bridge_enqueue') === 10 && await sig('bridge_dispatch') === 8
+      && (await one(`select count(*)::int n from information_schema.columns where table_name = 'bridge_jobs' and column_name = 'base_branch'`)).n === 0);
+    await db.exec(prop);
+    check('proposed SQL: the dry run changes nothing', await sig('bridge_enqueue') === 10);
+    await db.exec(apply(prop));
+    check('proposed SQL: applied, it gives the 11- and 9-argument functions and the column back',
+      await sig('bridge_enqueue') === 11 && await sig('bridge_dispatch') === 9 && (await one(`select bridge_enqueue('cloud:web', 'after the apply') c`)).c.length === 6);
+    await db.exec(`delete from bridge_jobs where request = 'after the apply'`);
     await db.exec(`delete from bridge_jobs where build is not null`);
   }
   // ---- Phase 5: tidy-up and weighting (decision 0077) ----
