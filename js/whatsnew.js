@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-16-stan-scenes', date: '2026-12-16', for: ['all'], title: 'New pictures of Stan',
+    what: 'When there are no runs yet, Stan now sits with his coffee and a map. When they’re all done, he cheers by a chequered flag. With no signal, he’s holding an unplugged cable. His home-screen icon is now his head on navy with a yellow ring.',
+    why: 'Mike’s idea: a bit more fun on the quiet screens.',
+    say: "New pictures of me! Coffee and a map while I wait for the runs, a big cheer at the finish flag, and a sad unplugged cable when there's no signal. And I've got a new icon: just my head, on navy." },
   { id: '2026-12-15-slim-run-header', date: '2026-12-15', for: ['driver', 'helper'], title: 'The top of a run can fold up (Mike first)',
     what: 'Mike is trying a one-line top of the run, like “Run 3 · 12/69 · GPS ok · My order”, with Stan still walking. Tap it for the rest; it folds itself back. GPS trouble, unsent ticks and a stop Stan wants checked stay on the line in orange. Mike looks first; then you can switch it on in ⚙ Settings → Slim header.',
     why: 'Mike’s idea: the stops are what you need on screen, so the top gets out of the way. It’s the screen you use at 3am, so he tries it first.',

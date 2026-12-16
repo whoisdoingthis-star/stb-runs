@@ -754,6 +754,11 @@ html.big .da-ctl .da-stan { font-size: 17px; }
 .stan-says p { margin: 0; }
 .empty .stan-says, .finished .stan-says { justify-content: center; text-align: left; }
 .dz-tip .stan-says { align-items: flex-start; }
+/* Big still pictures of Stan on empty screens (decision 0103): picture above the words, centred. */
+.stan-scene { flex-direction: column; gap: 6px; }
+.empty .stan-scene { text-align: center; }
+.stan-scene-pic { display: block; width: min(300px, 72vw); height: auto; }
+html.big .stan-scene-pic { width: min(380px, 86vw); }
 html.big .stan-says .stan { --stan: 72px !important; }
 .duty-eta { font-weight: 800; font-size: var(--t-l); }
 /* The progress row never widens the page: the time drops to its own line when it's long (finish time). */
