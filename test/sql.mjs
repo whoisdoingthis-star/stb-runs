@@ -153,6 +153,19 @@ check('reopening is in the dispatch history', (await db.query(`select count(*)::
 // ---- progress per run ----
 const rp = (await db.query(`select * from run_progress where run_id=$1`, [run2])).rows[0];
 check('run progress counts done stops in the database', rp && Number(rp.done) >= 1 && 'not_delivered' in rp && 'paper' in rp);
+{
+  // Magazines aren't held to the deadline (0106): an evening magazine tick doesn't move the papers' finish.
+  const mr = (await db.query(`insert into runs(route, delivery_date) values ('HOWICK13','2026-12-16') returning id`)).rows[0].id;
+  await db.query(`insert into run_lines(run_id,line_key,seq,block,street,number,pub,qty,address_key) values
+    ($1,'M|A|1|NZH',1,1,'A','1','NZH',1,'M|A|1'), ($1,'M|A|2|NZH+NHG',2,1,'A','2','NZH+NHG',1,'M|A|2'), ($1,'M|A|3|NHG',3,1,'A','3','NHG',1,'M|A|3')`, [mr]);
+  await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T16:40:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|2|NZH+NHG','M|A|2','HOWICK13',true,'2026-12-15T16:45:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|3|NHG','M|A|3','HOWICK13',true,'2026-12-16T04:10:00Z',auth.uid())`, [mr]);
+  const mp = (await db.query(`select * from run_progress where run_id=$1`, [mr])).rows[0];
+  check('an evening magazine tick doesn’t count toward the deadline (0106)', Number(mp.deadline_lines) === 2 && Number(mp.deadline_done) === 2
+    && new Date(mp.deadline_last_tick).toISOString() === '2026-12-15T16:45:00.000Z' && new Date(mp.last_tick).toISOString() === '2026-12-16T04:10:00.000Z');
+}
 
 // ---- directions: the stop's GPS beats a learned letterbox position ----
 await db.query(`update operating_locations set lat=-36.9, lng=174.9 where id=$1`, [o]);

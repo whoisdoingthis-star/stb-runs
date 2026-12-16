@@ -83,6 +83,11 @@ t('the same data always gives the same findings', () => assert.deepEqual(buildIn
   t('each run shows its own DIFOT and whether it finished by the deadline', () => assert.deepEqual([r6.difotN, r6.difotOf, r6.difotPct, r6.onTime], [6, 10, 60, 0]));
   t('a run done only on paper is shown as paper, with no times', () => { const p = K.perRun.find((r) => r.name === 'Run 10'); assert.deepEqual([p.mornings, p.paperMornings, p.avgMin], [0, 1, null]); });
   t('runs finished by the deadline are counted across all runs', () => assert.deepEqual([K.onTime.n, K.onTime.of, K.onTime.pct], [0, 1, 0]));
+  // Magazines aren't held to the deadline (Mike, 16 Dec 2026; decision 0106)
+  const LM = L.map((l) => ({ ...l, pub: l.run_id === 'a' && (l.line_key === 'L7' || l.line_key === 'L8') ? 'NHG' : 'NZH' }));
+  const KM = keyMetrics({ runs: R, lines: LM, ticks: T });
+  t('a magazine delivered after the deadline isn’t late (0106)', () => assert.deepEqual([KM.difot.n, KM.difot.late], [8, 0]));
+  t('the morning is timed on the papers: the last newspaper tick, not a later magazine', () => assert.equal(KM.perRun.find((r) => r.name === 'Run 6').usualFinish, '5:50 am'));
 }
 t('the headline numbers come with the findings, a tile per run', () => { assert.deepEqual(I.metrics.perRun.map((r) => r.name), ['Run 6', 'Run 8', 'Run 13']); assert.equal(I.metrics.perRun[1].bulk, true); assert.equal(I.metrics.perRun[2].onTime, 0); assert.equal(I.metrics.onTime.pct, 67); assert.equal(I.metrics.difot.pct, null); });
 // Stan's "Did you know" cards for a driver (decision 0036)

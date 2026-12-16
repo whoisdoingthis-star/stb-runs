@@ -839,15 +839,30 @@ create policy tap_events_add on public.tap_events for insert to authenticated
 -- ---- Progress per run, counted in the database (the app used to count from up to 1000 tick
 -- rows, which undercounts once there are weeks of runs). A run is complete when it is closed
 -- in Dispatch or every stop is dealt with; complete runs move to History (docs/business-rules.md#current-and-history).
+-- Newspapers are held to the morning deadline; magazines are not (Mike, 16 Dec 2026,
+-- docs/decisions/0106-magazines-not-held-to-deadline.md). A line is a newspaper line when any
+-- part of its pub (e.g. 'NZH+NHG') is the Herald or the Sunday Star-Times, retail or not.
+create or replace function public.is_newspaper_pub(p text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p ~ '(^|\+)(NZH|NZHR|SST|SSTR)(\+|$)', false)
+$$;
+
+-- deadline_*: the same counts for newspaper lines only, so Morning watch and the notice board
+-- judge the deadline on the papers and a magazine ticked in the evening doesn't make a run late.
 create or replace view public.run_progress with (security_invoker = true) as
-select run_id,
-       count(*) filter (where done)                         as done,
-       count(*) filter (where done and outcome = 'futile')  as not_delivered,
-       count(*) filter (where done and method = 'paper')    as paper,
-       max(device_time) filter (where done)                 as last_tick,
-       string_agg(distinct user_name, ', ') filter (where done) as ticked_by
-from public.line_status
-group by run_id;
+select s.run_id,
+       count(*) filter (where s.done)                          as done,
+       count(*) filter (where s.done and s.outcome = 'futile') as not_delivered,
+       count(*) filter (where s.done and s.method = 'paper')   as paper,
+       max(s.device_time) filter (where s.done)                as last_tick,
+       string_agg(distinct s.user_name, ', ') filter (where s.done) as ticked_by,
+       (select count(*) from public.run_lines n
+         where n.run_id = s.run_id and public.is_newspaper_pub(n.pub)) as deadline_lines,
+       count(*) filter (where s.done and public.is_newspaper_pub(l.pub)) as deadline_done,
+       max(s.device_time) filter (where s.done and public.is_newspaper_pub(l.pub)) as deadline_last_tick
+from public.line_status s
+left join public.run_lines l on l.run_id = s.run_id and l.line_key = s.line_key
+group by s.run_id;
 
 -- ---- Where to send Google Maps for each address (docs/business-rules.md#directions):
 -- the stop set in Dispatch (where the vehicle parks: villages, buildings) first, then the

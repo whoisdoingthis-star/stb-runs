@@ -4,7 +4,7 @@
 // Both keep a local copy of open runs and a queue of taps not yet sent,
 // so the app keeps working with no signal.
 
-import { lineRows, runRow, changeRecord, keptTicks } from './rows.js';
+import { lineRows, runRow, changeRecord, keptTicks, withDeadlineCounts } from './rows.js';
 import { seqTarget } from './sequence.js';
 
 const LS = {
@@ -397,9 +397,9 @@ export class SupabaseStore extends Base {
     if (error) { const c = LS.get('stb.runlist', []); if (c.length) return c; throw error; }
     const ids = data.map((r) => r.id);
     if (ids.length) {
-      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by').in('run_id', ids);
+      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by, deadline_lines, deadline_done, deadline_last_tick').in('run_id', ids);
       const by = Object.fromEntries((st || []).map((x) => [x.run_id, x]));
-      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; });
+      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; withDeadlineCounts(r, by[r.id]); });
     }
     LS.set('stb.runlist', data);
     return data;

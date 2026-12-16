@@ -81,6 +81,34 @@ export function rebundle(items) {
 export const runComplete = (r) => !!r.closed_at || (r.summary?.lines > 0 && (r.done || 0) >= r.summary.lines);
 
 /**
+ * Newspapers are held to the morning deadline; magazines aren't (Mike, 16 Dec 2026; decision 0106).
+ * A line counts when any part of its pub ('NZH+NHG') is the Herald or the Sunday Star-Times, retail or not.
+ * Same test as public.is_newspaper_pub in sql/schema.sql.
+ */
+export const isNewspaperPub = (pub) => /(^|\+)(NZH|NZHR|SST|SSTR)(\+|$)/.test(pub || '');
+
+/** Newspaper counts from run_progress onto a run (null when the database didn't send them). */
+export const withDeadlineCounts = (r, p) => {
+  r.deadlineLines = p?.deadline_lines ?? null; r.deadlineDone = p?.deadline_done || 0; r.deadlineLastTick = p?.deadline_last_tick || null;
+  return r;
+};
+
+const hasDeadlineCounts = (r) => r.deadlineLines != null && r.deadlineLines > 0;
+
+/** The papers are done for the deadline: every newspaper stop dealt with, or the run closed in Dispatch.
+ * Without newspaper counts (demo, or a run with no newspapers) it's the whole run, as before. */
+export const deadlineComplete = (r) => hasDeadlineCounts(r) ? (r.deadlineDone || 0) >= r.deadlineLines || !!r.closed_at : runComplete(r);
+
+/** When the papers were finished, for the deadline (ms or null). The last newspaper tick when they're all ticked,
+ * so a magazine ticked in the evening, or closing the run later, doesn't make the morning late. */
+export function deadlineFinishedAt(r) {
+  if (hasDeadlineCounts(r) && (r.deadlineDone || 0) >= r.deadlineLines && r.deadlineLastTick) return Date.parse(r.deadlineLastTick);
+  if (r.closed_at) return Date.parse(r.closed_at);
+  if (!hasDeadlineCounts(r) && runComplete(r) && r.lastTick) return Date.parse(r.lastTick);
+  return null;
+}
+
+/**
  * Ticks that count for timing (Zaph's idea, 17 Nov 2026; decision 0075): a tick that was undone afterwards
  * (same stop, later untick) doesn't start a run's clock or count as delivered. Unticks themselves pass through.
  * events: [{ run_id, line_key | address_key, done, device_time }]

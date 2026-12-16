@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-16-mags-not-late', date: '2026-12-16', for: ['all'], title: 'Magazines don’t count against the deadline',
+    what: 'A run is now on time when its newspapers are done by 6 am (7 am at weekends). Magazines you tick later in the day don’t make the run show as late, on Morning watch, the notice board or Insights. The run still goes to History once every stop is done.',
+    why: 'Mike: magazines aren’t on the morning deadline, and dropping them off in the evening was making runs look 11 hours late.',
+    say: "Good news: magazines don't count against the deadline any more. If the papers are done by six, the run's on time, even if you drop the mags off that evening." },
   { id: '2026-12-16-stan-scenes', date: '2026-12-16', for: ['all'], title: 'New pictures of Stan',
     what: 'When there are no runs yet, Stan now sits with his coffee and a map. When they’re all done, he cheers by a chequered flag. With no signal, he’s holding an unplugged cable. His home-screen icon is now his head on navy with a yellow ring.',
     why: 'Mike’s idea: a bit more fun on the quiet screens.',

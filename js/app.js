@@ -8,7 +8,7 @@ import { Geo } from './geo.js';
 import { applySequence, moveKeys, mergeOrder } from './sequence.js';
 import { layoutFor, arrange } from './village.js';
 import { isRetailPub, basePub } from './parser.js';
-import { sha256Hex, runComplete, rebundle, keptTicks } from './rows.js';
+import { sha256Hex, runComplete, rebundle, keptTicks, deadlineFinishedAt } from './rows.js';
 import { Guide, parseOrs, stopNotes, showDistance } from './assistant.js';
 import { playSplash, soundOn, setSound, chimes } from './splash.js';
 import { findStrays, findSwaps, findTwins } from './strays.js';
@@ -24,7 +24,7 @@ import { cleanNotice, expiryFor, unreadFor, boardFor, seenBy, NOTICE_DAYS } from
 import { stanLine, STAN_LINES } from './stanlines.js';
 import { deadlineFor } from './watch.js';
 import { runMapData, crewPicture } from './runmap.js';
-import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, runFinishedAt, shiftCrews } from './shifts.js';
+import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, shiftCrews } from './shifts.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -895,7 +895,7 @@ function openBoard(data, refresh, todayRuns = []) {
       const today = nzToday(); const runs = todayRuns.filter((r) => r.delivery_date === today && ((r.done || 0) > 0 || r.closed_at));
       if (!runs.length) return;
       const [sp, w, rows, dl] = await Promise.all([import('./spares.js'), import('./watch.js'), app.store.loadSpares().catch(() => []), app.store.getSetting('deadlines').catch(() => null)]);
-      const lines = sp.morningLines(runs.map((r) => ({ route: r.route, finishedAt: runFinishedAt(r) })), w.deadlineFor(today, dl || undefined).at, (t) => new Date(t).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' }));
+      const lines = sp.morningLines(runs.map((r) => ({ route: r.route, finishedAt: deadlineFinishedAt(r) })), w.deadlineFor(today, dl || undefined).at, (t) => new Date(t).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' }));
       const spares = sp.spareText(sp.spareDay(rows, today));
       morning.replaceChildren(h('div', { class: 'stan-card-h' }, 'This morning'), h('div', { class: 'nb-note nb-morning' },
         h('ul', null, lines.map((l) => h('li', { class: l.late ? 'late' : '' }, h('b', null, l.name), ` ${l.text}`))),

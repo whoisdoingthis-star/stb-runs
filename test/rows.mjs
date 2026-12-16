@@ -1,6 +1,6 @@
 // What-changed detection between two versions of a run sheet (js/rows.js).
 import assert from 'assert';
-import { diffLines, changeRecord, sha256Hex, runRow, rebundle, keptTicks } from '../js/rows.js';
+import { diffLines, changeRecord, sha256Hex, runRow, rebundle, keptTicks, isNewspaperPub, deadlineComplete, deadlineFinishedAt } from '../js/rows.js';
 const t = (n, f) => { try { f(); console.log('✓', n); } catch (e) { console.log('✗', n, e.message); process.exitCode = 1; } };
 const line = (num, street, parts, note = null) => ({ address_key: `HOWICK|${street}|${num}`, number: num, street, parts: parts.map(([pub, qty]) => ({ pub, qty })), note });
 const before = [line('13', 'AMBROSE LANE', [['NZH', 1]]), line('37', 'GRIGGS ROAD', [['NZH', 1]]), line('319', 'CLIFTON ROAD', [['NZH', 1]])];
@@ -52,4 +52,22 @@ t('RB-015 all runs: sheets that disagree on the size are added up, not guessed',
   const kept = keptTicks(ev).filter((e) => e.done).map((e) => e.device_time);
   t('a tick undone afterwards doesn’t count; the real start and the later re-tick do', () => assert.deepEqual(kept, ['2026-11-28T04:20:00Z', '2026-11-28T04:21:00Z']));
   t('nothing undone: every tick counts', () => assert.equal(keptTicks(ev.slice(2)).length, 2));
+}
+
+// ---- Magazines aren't held to the deadline (Mike, 16 Dec 2026; decision 0106) ----
+{
+  t('the Herald and Sunday Star-Times count, retail or combined with a magazine', () =>
+    assert.deepEqual(['NZH', 'NZHR', 'SST', 'SSTR', 'NZH+NHG', 'NZHR+SSTR', 'NHG', 'TVG', 'MC+WD', ''].map(isNewspaperPub),
+      [true, true, true, true, true, true, false, false, false, false]));
+  const run = { summary: { lines: 33 }, done: 33, lastTick: '2026-12-16T04:24:05Z', deadlineLines: 30, deadlineDone: 30, deadlineLastTick: '2026-12-15T17:12:00Z' };
+  t('a run whose papers are all ticked finishes at the last newspaper tick, not the evening magazines', () =>
+    assert.equal(deadlineFinishedAt(run), Date.parse('2026-12-15T17:12:00Z')));
+  t('closing it in Dispatch in the evening doesn’t move that', () =>
+    assert.equal(deadlineFinishedAt({ ...run, closed_at: '2026-12-16T05:00:00Z' }), Date.parse('2026-12-15T17:12:00Z')));
+  t('papers done but magazines still to go: done for the deadline', () =>
+    assert.ok(deadlineComplete({ ...run, done: 30 })));
+  t('a newspaper stop still to go: not finished', () =>
+    assert.equal(deadlineFinishedAt({ ...run, deadlineDone: 29 }), null));
+  t('without newspaper counts it’s the whole run, as before', () =>
+    assert.equal(deadlineFinishedAt({ summary: { lines: 2 }, done: 2, lastTick: '2026-12-15T17:00:00Z' }), Date.parse('2026-12-15T17:00:00Z')));
 }

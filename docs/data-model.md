@@ -63,7 +63,7 @@ The database is defined entirely in [`sql/schema.sql`](../sql/schema.sql), which
 - `complaint_register`: complaints with who ticked that delivery (time, GPS accuracy, outcome and reason), photos that day, and the address's complaint count, order and previous date.
 - `policy_clashes`: pairs of active policies that disagree (can appear after an address moves to a different stop).
 - `run_times`: per run, the first and last app tick and how many (paper ticks, and ticks undone afterwards, left out: [decision 0075](decisions/0075-from-the-ideas-book.md)). How long a route usually takes, and whether it made its deadline.
-- `run_progress`: per run, stops done, not delivered, paper ticks, the last tick and who ticked. Decides when a run is complete and moves to History.
+- `run_progress`: per run, stops done, not delivered, paper ticks, the last tick and who ticked. Decides when a run is complete and moves to History. Also `deadline_lines`, `deadline_done` and `deadline_last_tick`: the same for newspaper stops only, which is what the deadline is judged on (`public.is_newspaper_pub`, [decision 0106](decisions/0106-magazines-not-held-to-deadline.md)).
 - `address_destinations`: where Google Maps goes for each address: the Dispatch stop's GPS, else the learned letterbox position.
 - `current_policies`: policies in force today (active, inside their dates).
 - `address_register`: the register with learned GPS and location names, as the dashboard shows it.
