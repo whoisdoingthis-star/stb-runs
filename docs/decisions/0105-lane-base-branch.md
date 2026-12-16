@@ -32,6 +32,9 @@ NZ$0. This uses the same runner and the same minutes.
 2. Alf applies `supabase/proposed-for-alf/0105-lane-base-branch.sql`. It ends in `ROLLBACK`, a dry run; change the last line to `COMMIT` to apply. To undo it, use `0105-lane-base-branch-rollback.sql`, which also ends in `ROLLBACK`.
 3. Re-queue the held jobs (512C54, AD9169, E3AA64, 543727) with their base branches.
 
+## Correction, 17 Dec 2026
+The 0105 SQL files re-created `bridge_enqueue` from `sql/schema.sql`, which had no Codex support: Codex had been added straight to the database on 16 Dec 2026 (the `codex` job type, a check that a codex job has a target, and a `codex` branch in `bridge_enqueue` that also tags the log line `[codex]`) and the repository never recorded it. Applying the files as first written would have overwritten the Codex branch. Alf's review found it before anything was applied; nothing was applied. `sql/schema.sql` and both proposed files now carry the database's own definitions (lesson L-023).
+
 ## Consequences
 - A chain of steps can run back to back. Each step's pull request shows the earlier steps' commits too, until those are merged, so they are merged in order.
 - Not yet proven on a real GitHub run: the fetch in Stan's lane, the fallback in Ollie's and Simon's lanes, and whether a stacked branch whose base changed workflow files can be pushed by the lane at all. The lane's token can't change workflow files.

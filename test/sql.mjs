@@ -457,10 +457,35 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
       !(await one(`select has_function_privilege('authenticated', 'public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int,text)', 'execute') p`)).p
       && !(await one(`select has_function_privilege('authenticated', 'public.bridge_dispatch(text,text,text,int,text,text[],text,int,text)', 'execute') p`)).p);
     await db.exec(`delete from bridge_jobs where build is not null or code = '${ec}'; delete from bridge_jobs where target = 'cloud:web' and request = 'plain web job';`);
+    // ---- Codex jobs (recorded in the schema 17 Dec 2026, lesson L-023): laptop only, a target the laptop reported ----
+    const codexRefused = async (q) => { try { await db.query(q); return false; } catch { return true; } };
+    const oldInfo = (await one(`select info from bridge_devices where device = 'lap'`)).info;
+    await db.exec(`update bridge_devices set info = info - 'codex_targets' where device = 'lap'`);
+    check('codex: refused when no device has reported codex_targets', await codexRefused(`select bridge_enqueue('stb-runs', 'review the change', 'codex')`));
+    await db.exec(`update bridge_devices set info = info || '{"codex_targets": ["stb-runs"]}'::jsonb, last_seen = now() where device = 'lap'`);
+    const cx = (await one(`select bridge_enqueue('stb-runs', 'review the change', 'codex') c`)).c;
+    const cxj = await one(`select status, job_type, runs_on, base_branch, (select detail from bridge_job_log where job_id = bridge_jobs.id) detail from bridge_jobs where code = $1`, [cx]);
+    check('codex: a target the laptop reported is queued on the laptop, its log line carries [codex], and no base branch is stored null',
+      cxj.status === 'queued' && cxj.job_type === 'codex' && cxj.runs_on === 'laptop' && /^\[codex\] /.test(cxj.detail) && cxj.base_branch === null);
+    check('codex: an unknown target is refused', await codexRefused(`select bridge_enqueue('somewhere-else', 'review the change', 'codex')`));
+    check('codex: a job whose lane is not the laptop is refused', await codexRefused(`select bridge_enqueue('cloud:stb-runs', 'review the change', 'codex')`));
+    let noTarget = false; try { await db.query(`insert into bridge_jobs (job_type, request) values ('codex', 'no target here')`); } catch { noTarget = true; }
+    check('codex: a codex job with no target is refused by bridge_jobs_check', noTarget);
+    await db.exec(`delete from bridge_jobs where job_type = 'codex'`);
+    await db.query(`update bridge_devices set info = $1 where device = 'lap'`, [oldInfo]);
     // The proposed SQL for Alf (supabase/proposed-for-alf): the dry runs change nothing; applied, rollback then apply
     // come back to the schema's own state.
     const prop = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch.sql', 'utf8');
     const back = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch-rollback.sql', 'utf8');
+    // bridge_enqueue must be the same text in schema.sql and the proposed files, or the next file to re-create it
+    // overwrites changes made elsewhere (lesson L-023).
+    const enqueueDefs = (t) => (t.match(/create or replace function public\.bridge_enqueue\([\s\S]*?end \$\$;/g) || []).map((d) => d.replace(/\s+/g, ' '));
+    const schemaDefs = enqueueDefs(fs.readFileSync('sql/schema.sql', 'utf8'));
+    check('proposed SQL: bridge_enqueue in the 11-argument file is the same as the newest one in schema.sql',
+      enqueueDefs(prop).length === 1 && enqueueDefs(prop)[0] === schemaDefs[schemaDefs.length - 1]);
+    check('proposed SQL: bridge_enqueue in the rollback file is the same as the 10-argument one in schema.sql',
+      enqueueDefs(back).length === 1 && enqueueDefs(back)[0] === schemaDefs[schemaDefs.length - 2]);
+    check('proposed SQL: both proposed bridge_enqueue definitions keep the codex branch and tag', [prop, back].every((f) => /elsif p_job_type = 'codex'/.test(f) && /\[codex\] /.test(f)));
     const apply = (f) => f.replace(/\nrollback;[^\n]*\n?$/i, '\ncommit;\n');
     check('proposed SQL: both files end in a ROLLBACK dry run', /\nrollback;[^\n]*\n?$/i.test(prop) && /\nrollback;[^\n]*\n?$/i.test(back));
     await db.exec(back);
