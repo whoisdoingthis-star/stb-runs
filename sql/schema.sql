@@ -113,12 +113,21 @@ do $$ begin
   end if;
 end $$;
 
+-- Corrections that replace a tick (decisions 0037, 0107): a dispatcher's correction record can name the tap it
+-- replaces, e.g. a stop ticked hours later away from the address, corrected to when the paper went out. The
+-- replaced tap is kept, never rewritten; tap_events_current leaves it out, and everything that reads ticks uses it.
+alter table public.tap_events add column if not exists replaces uuid;
+create index if not exists tap_events_replaces_idx on public.tap_events (replaces) where replaces is not null;
+create or replace view public.tap_events_current with (security_invoker = true) as
+select t.* from public.tap_events t
+where not exists (select 1 from public.tap_events c where c.replaces = t.id);
+
 -- Current state of each line: its latest tap.
 create or replace view public.line_status with (security_invoker = true) as
 select distinct on (run_id, line_key)
   run_id, line_key, done, user_name, device_time, lat, lng, accuracy_m,
   coalesce(outcome, case when done then 'delivered' else 'undone' end) as outcome, reason, qty_delivered, method
-from public.tap_events
+from public.tap_events_current
 order by run_id, line_key, device_time desc, server_time desc;
 
 
@@ -132,7 +141,7 @@ order by run_id, line_key, device_time desc, server_time desc;
 create or replace view public.address_positions with (security_invoker = true) as
 with good as (
   select address_key, lat, lng, accuracy_m, device_time
-  from public.tap_events
+  from public.tap_events_current
   where done and lat is not null and accuracy_m <= 40 and method is null and coalesce(outcome, 'delivered') <> 'futile'
 ), mid as (
   select address_key,
@@ -670,7 +679,7 @@ from public.complaints c
 left join lateral (
   select t.user_name, t.device_time, t.done, t.accuracy_m,
          coalesce(t.outcome, case when t.done then 'delivered' else 'undone' end) as outcome, t.reason, t.method
-  from public.tap_events t join public.runs r on r.id = t.run_id
+  from public.tap_events_current t join public.runs r on r.id = t.run_id
   where t.address_key = c.address_key and r.delivery_date = c.happened_on
   order by t.device_time desc limit 1
 ) d on true;
@@ -834,7 +843,8 @@ create trigger runs_close_guard before update on public.runs
 -- a delivery recorded afterwards at the time read from the delivery photo (decision 0030).
 drop policy if exists tap_events_add on public.tap_events;
 create policy tap_events_add on public.tap_events for insert to authenticated
-  with check (public.is_member() and user_id = auth.uid() and (method is null or method = 'photo' or public.is_dispatcher()));
+  with check (public.is_member() and user_id = auth.uid() and (method is null or method = 'photo' or public.is_dispatcher())
+              and (replaces is null or (method = 'correction' and public.is_dispatcher())));
 
 -- ---- Progress per run, counted in the database (the app used to count from up to 1000 tick
 -- rows, which undercounts once there are weeks of runs). A run is complete when it is closed
@@ -1020,9 +1030,9 @@ exception when undefined_object then null; end $$;
 -- A tick undone afterwards (same stop, later untick) doesn't count (Zaph's idea, 17 Nov 2026; decision 0075).
 create or replace view public.run_times with (security_invoker = true) as
 select t.run_id, min(t.device_time) as first_tick, max(t.device_time) as last_tick, count(*)::int as ticks
-from public.tap_events t
+from public.tap_events_current t
 where t.done and t.method is distinct from 'paper'
-  and not exists (select 1 from public.tap_events u where u.run_id = t.run_id and u.line_key = t.line_key and not u.done and u.device_time >= t.device_time)
+  and not exists (select 1 from public.tap_events_current u where u.run_id = t.run_id and u.line_key = t.line_key and not u.done and u.device_time >= t.device_time)
 group by t.run_id;
 
 -- ---- Stan's Paper Run (Mike, 14 Nov 2026; docs/decisions/0034-stans-paper-run.md) ----

@@ -635,7 +635,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
       out.replaceChildren(h('p', { class: 'small muted' }, 'Looking up deliveries\u2026'));
       try {
         const rows = app.store.loadProof ? await app.store.loadProof(a.address_key) : await (async () => {
-          const ticks = must(await sb.from('tap_events').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').eq('address_key', a.address_key).order('device_time', { ascending: false }).limit(400));
+          const ticks = must(await sb.from('tap_events_current').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').eq('address_key', a.address_key).order('device_time', { ascending: false }).limit(400));
           const photos = must(await sb.from('photos').select('*').eq('address_key', a.address_key).order('taken_at', { ascending: false }).limit(60));
           if (photos.length) { const { data } = await sb.storage.from('delivery-photos').createSignedUrls(photos.map((p) => p.path), 3600); (data || []).forEach((u, i) => { photos[i].url = u.signedUrl || null; }); }
           return { ticks, photos };
@@ -688,7 +688,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     // a few runs at a time, a thousand rows a page: a month is tens of thousands of ticks
     for (let i = 0; i < ids.length; i += 20) {
       for (let page = 0; ; page += 1000) {
-        const rows = must(await sb.from('tap_events').select('run_id, line_key, address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
+        const rows = must(await sb.from('tap_events_current').select('run_id, line_key, address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
         ticks.push(...rows); if (rows.length < 1000) break;
       }
       for (let page = 0; ; page += 1000) { // every stop on those sheets, for DIFOT
@@ -1007,7 +1007,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     if (early) { const more = must(await sb.from('photos').select('*').in('address_key', complaints.map((c) => c.address_key)).gte('taken_at', `${early}T00:00:00Z`).lt('taken_at', lo).limit(500)); photos.push(...more); }
     const ticks = [];
     const tlo = early ? new Date(Date.parse(`${early}T00:00:00Z`) - 36 * 3600e3).toISOString() : lo;
-    for (let i = 0; i < keys.length; i += 100) ticks.push(...must(await sb.from('tap_events').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('address_key', keys.slice(i, i + 100)).gte('device_time', tlo).lte('device_time', hi).order('device_time').limit(5000)));
+    for (let i = 0; i < keys.length; i += 100) ticks.push(...must(await sb.from('tap_events_current').select('address_key, done, outcome, reason, method, user_name, device_time, lat, lng, accuracy_m').in('address_key', keys.slice(i, i + 100)).gte('device_time', tlo).lte('device_time', hi).order('device_time').limit(5000)));
     if (photos.length) {
       const { data } = await sb.storage.from('delivery-photos').createSignedUrls(photos.map((p) => p.path), 3600);
       (data || []).forEach((u, i) => { photos[i].url = u.signedUrl || null; });

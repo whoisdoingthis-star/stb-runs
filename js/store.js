@@ -467,7 +467,7 @@ export class SupabaseStore extends Base {
   }
   async loadEvents(ids) {
     try {
-      const { data, error } = await this.sb.from('tap_events')
+      const { data, error } = await this.sb.from('tap_events_current')
         .select('id, run_id, line_key, done, outcome, reason, qty_delivered, user_name, device_time, server_time, accuracy_m')
         .in('run_id', ids).order('device_time');
       if (error) throw error;
@@ -648,7 +648,7 @@ export class SupabaseStore extends Base {
     const ids = runs.map((r) => r.id); const ticks = [];
     for (let i = 0; i < ids.length; i += 20) {
       for (let page = 0; ; page += 1000) {
-        const rows = must(await this.sb.from('tap_events').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
+        const rows = must(await this.sb.from('tap_events_current').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
         ticks.push(...rows); if (rows.length < 1000) break;
       }
     }
