@@ -1118,3 +1118,6 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .rh.slim + .check-slot { display: none; }   /* Stan's suggestions wait behind the line and badge until the header is opened */
 .seg.late-reasons { display: grid; grid-template-columns: 1fr 1fr; }
 .seg.late-reasons button { white-space: normal; min-height: 44px; }
+.part-miss { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 6px; }
+.part-miss-head { font-weight: 700; color: var(--warn); }
+.part-need { color: var(--warn); font-weight: 600; margin: 8px 0; }

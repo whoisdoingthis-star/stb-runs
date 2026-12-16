@@ -29,7 +29,17 @@ export const LATE_REASONS = {
   not_at_depot: 'Not at the depot',
   arrived_late: 'Came in after we left',
   short: 'Not enough copies',
+  ran_out: 'Ran out',
+  damaged: 'Damaged or wet',
+  wrong: 'Wrong paper',
   other: 'Other',
+};
+/** What happens to a paper that wasn't delivered at a stop (Mike, 17 Dec 2026). */
+export const MISS_ACTIONS = {
+  leave: 'Leave it (not delivered)',
+  special: 'Later today',
+  next_day: 'Tomorrow',
+  hand: 'Another driver today',
 };
 
 /** Daily papers always arrive with the run; everything else is a magazine that can be late. */
@@ -67,7 +77,7 @@ export function magazinesOn(runs, items = [], keys = null) {
  * `runs` = [{ run, lines }] for the day it missed. Keeps a copy of each address and its copies,
  * in the order the runs are listed and each run's sheet order.
  */
-export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = null, id = null, specialRoute = null, reason = null, keys = null }) {
+export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = null, id = null, specialRoute = null, reason = null, keys = null, handTo = null }) {
   if (reason && !LATE_REASONS[reason]) throw new Error(`Unknown late reason: ${reason}`);
   if (!['next_day', 'special'].includes(mode)) throw new Error(`Unknown late mode: ${mode}`);
   const lines = [];
@@ -84,7 +94,7 @@ export function makeLateItem({ fromDate, pub, mode, routes, runs, by, note = nul
     id, from_date: fromDate, pub, mode, routes: [...routes],
     to_date: mode === 'next_day' ? dayAfter(fromDate) : fromDate,
     special_route: mode === 'special' ? specialRoute : null,
-    lines, note, reason, created_by: by, created_at: new Date().toISOString(), cancelled_at: null,
+    lines, note, reason, hand_to: mode === 'special' ? handTo : null, created_by: by, created_at: new Date().toISOString(), cancelled_at: null,
   };
 }
 
@@ -115,16 +125,74 @@ export function specialRunLines(item, runId, seqs = {}) {
   return ordered;
 }
 
-/** The summary a Special run is saved with (the same shape a sheet's has). */
-export function specialSummary(lines, pub) {
-  const copies = lines.reduce((t, l) => t + l.qty, 0);
-  return { byPub: { [pub]: copies }, lines: lines.length, copies, dockets: 0, streets: new Set(lines.map((l) => l.street)).size, multiPub: 0, sheetLines: lines.length, special: true };
+/** The summary a Special run is saved with (the same shape a sheet's has), and who it is for when it was handed to a driver. */
+export function specialSummary(lines, pub = null, forDriver = null) {
+  const byPub = {};
+  for (const l of lines) for (const p of partsOf(l)) byPub[p.pub] = (byPub[p.pub] || 0) + p.qty;
+  if (pub && !lines.length) byPub[pub] = 0;
+  const copies = Object.values(byPub).reduce((t, n) => t + n, 0);
+  return { byPub, lines: lines.length, copies, dockets: 0, streets: new Set(lines.map((l) => l.street)).size, multiPub: lines.filter((l) => partsOf(l).length > 1).length, sheetLines: lines.length, special: true, ...(forDriver ? { forDriver } : {}) };
+}
+
+/**
+ * Adding to a Special run that is already out today (one run collects the day's late papers, Mike 16-17 Dec 2026).
+ * An address already on it gets the paper added to its tile; a new one goes on the end.
+ * Returns every line, and just the ones that changed or are new (to save).
+ */
+export function mergeIntoRun(existing, adds) {
+  const out = existing.map((l) => ({ ...l, parts: partsOf(l).map((p) => ({ ...p })), flags: [...(l.flags || [])] }));
+  let seq = Math.max(0, ...out.map((l) => l.seq || 0));
+  const touched = new Set();
+  for (const a of adds) {
+    const have = out.find((l) => l.address_key === a.address_key);
+    if (have) {
+      for (const p of partsOf(a)) { const q = have.parts.find((x) => x.pub === p.pub); if (q) q.qty += p.qty; else have.parts.push({ ...p }); }
+      have.flags.push(...(a.flags || [])); have.sources = [...(have.sources || []), ...(a.sources || [])]; refresh(have);
+    } else { seq += 1; out.push({ ...a, run_id: existing[0]?.run_id ?? a.run_id, seq, block: seq }); }
+    touched.add(a.address_key);
+  }
+  return { lines: out, changed: out.filter((l) => touched.has(l.address_key)) };
+}
+
+/** Undoing one late item on a Special run that carries others: take its copies off, and drop a tile left empty. */
+export function takeOutOfRun(existing, item) {
+  const update = []; const remove = [];
+  for (const a of item.lines) {
+    const l = existing.find((x) => x.address_key === a.address_key);
+    if (!l) continue;
+    const parts = partsOf(l).map((p) => (p.pub === item.pub ? { ...p, qty: p.qty - a.qty } : { ...p })).filter((p) => p.qty > 0);
+    if (!parts.length) { remove.push(l.line_key); continue; }
+    update.push(refresh({ ...l, parts, flags: (l.flags || []).filter((f) => !(f.type === 'late' && f.text.startsWith(`Late ${item.pub} `))) }));
+  }
+  return { update, remove };
+}
+
+/**
+ * A stop where some of the papers were delivered and some weren't (Mike, 17 Dec 2026). `parts` are the tile's papers,
+ * `delivered` the ones that went in the box. Every one that didn't needs a reason and what happens to it.
+ * Returns what to record, or the first thing missing.
+ */
+export function partDelivery(parts, delivered, misses = {}) {
+  const missed = parts.filter((p) => !delivered.has(p.pub));
+  const qtyDelivered = parts.filter((p) => delivered.has(p.pub)).reduce((t, p) => t + p.qty, 0);
+  for (const p of missed) {
+    const m = misses[p.pub] || {};
+    if (!m.reason || !LATE_REASONS[m.reason]) return { ok: false, need: `Why wasn’t the ${p.pub} delivered?`, pub: p.pub };
+    if (!m.action || !MISS_ACTIONS[m.action]) return { ok: false, need: `What happens to the ${p.pub}?`, pub: p.pub };
+    if (m.action === 'hand' && !m.to) return { ok: false, need: `Which driver takes the ${p.pub}?`, pub: p.pub };
+  }
+  if (!missed.length) return { ok: true, outcome: 'delivered', qtyDelivered, missed: [] };
+  const reason = missed.map((p) => { const m = misses[p.pub]; return `${p.pub} not delivered: ${LATE_REASONS[m.reason].toLowerCase()}${m.action === 'leave' ? '' : m.action === 'hand' ? `, to ${m.to} today` : m.action === 'special' ? ', later today' : ', tomorrow'}`; }).join('; ');
+  // Papers moved to later today, tomorrow or another driver leave this tile, so what is left on it was delivered in full;
+  // only one left undelivered makes the stop short. The delivery time stays the time of the tick (Mike, 17 Dec 2026).
+  const left = missed.some((p) => misses[p.pub].action === 'leave');
+  return { ok: true, outcome: !qtyDelivered ? 'futile' : left ? 'short' : 'delivered', qtyDelivered, missed: missed.map((p) => ({ ...p, ...misses[p.pub] })), reason };
 }
 
 const live = (items) => (items || []).filter((x) => x && !x.cancelled_at);
 const heldOn = (run, items) => (isSpecialRoute(run.route) ? [] : live(items).filter((x) => x.from_date === run.delivery_date && x.routes.includes(run.route)));
 const rolledInto = (run, items) => (isSpecialRoute(run.route) ? [] : live(items).filter((x) => x.mode === 'next_day' && x.to_date === run.delivery_date && x.lines.some((l) => l.route === run.route)));
-const whereTo = (x) => (x.mode === 'next_day' ? `tomorrow (${shortDay(x.to_date)})` : `the ${x.special_route ? specialName(x.special_route) : 'Special run'} later today`);
+const whereTo = (x) => (x.mode === 'next_day' ? `tomorrow (${shortDay(x.to_date)})` : x.hand_to ? `to ${x.hand_to} today (${x.special_route ? specialName(x.special_route) : 'Special run'})` : `the ${x.special_route ? specialName(x.special_route) : 'Special run'} later today`);
 
 /** A line's papers, quantity and "pub" text again after its parts changed. */
 function refresh(l) {
@@ -205,5 +273,5 @@ export function adjustSummary(run, items) {
 export function describeLate(x) {
   const copies = x.lines.reduce((t, l) => t + l.qty, 0);
   const from = x.routes.map(runName).join(', ');
-  return `${x.pub}${x.reason && LATE_REASONS[x.reason] ? ` (${LATE_REASONS[x.reason].toLowerCase()})` : ''}: ${copies} cop${copies === 1 ? 'y' : 'ies'} to ${new Set(x.lines.map((l) => l.address_key)).size} addresses from ${from}, ${x.mode === 'next_day' ? `rolled to ${shortDay(x.to_date)}` : `on ${x.special_route ? specialName(x.special_route) : 'a Special run'} today`}`;
+  return `${x.pub}${x.reason && LATE_REASONS[x.reason] ? ` (${LATE_REASONS[x.reason].toLowerCase()})` : ''}: ${copies} cop${copies === 1 ? 'y' : 'ies'} to ${new Set(x.lines.map((l) => l.address_key)).size} addresses from ${from}, ${x.mode === 'next_day' ? `rolled to ${shortDay(x.to_date)}` : `on ${x.special_route ? specialName(x.special_route) : 'a Special run'} today${x.hand_to ? ` for ${x.hand_to}` : ''}`}`;
 }

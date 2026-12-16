@@ -24,7 +24,7 @@ r10 = [line('r10', 'BEACH ROAD', 1, 1, ('NZH', 1), ('WD', 1)), line('r10', 'BEAC
 t6 = [line('t6', 'COOK STREET', 5, 1, ('NZH', 1)), line('t6', 'COOK STREET', 9, 2, ('NZH', 1)), line('t6', 'ARK ROAD', 2, 3, ('NZH', 1))]
 runs = [run('r6', 'HOWICK06', today, r6), run('r10', 'HOWICK10', today, r10), run('t6', 'HOWICK06', tom, t6)]
 seed = {'stb.demo.runs': runs, 'stb.run.r6': {'run': runs[0], 'lines': r6}, 'stb.run.r10': {'run': runs[1], 'lines': r10}, 'stb.run.t6': {'run': runs[2], 'lines': t6},
-        'stb.update.seen': [], 'stb-stan': 'off'}
+        'stb.update.seen': [], 'stb-stan': 'off', 'stb.crew': [{'name': 'Gagan', 'crew': 'driver'}]}
 with sync_playwright() as p:
     b = p.chromium.launch(executable_path=sys.argv[1] if len(sys.argv) > 1 else None); ctx = b.new_context(**p.devices['Pixel 7']); page = ctx.new_page()
     errors = []; page.on('pageerror', lambda e: errors.append(str(e)))
@@ -90,6 +90,27 @@ with sync_playwright() as p:
     check('just that stop is rolled; the other WD stop keeps its copy', nums == ['5', '9', '2'] and page.locator('.tile[data-label="9 Cook Street"] >> text=WD').count() >= 1, str(nums))
     late = page.evaluate("JSON.parse(localStorage.getItem('stb.late'))")
     check('the reason code is saved with it', late[-1]['reason'] == 'short' and len(late[-1]['lines']) == 1, str(late[-1].get('reason')))
+    # Part of a stop delivered (Mike, 17 Dec 2026): NZH in, WD to another driver today; the tick's time stays.
+    page.goto('http://localhost:8765/#/r/r10'); page.wait_for_selector('.tile'); page.wait_for_timeout(300)
+    page.locator('.tile[data-label="1 Beach Road"]').click(); page.wait_for_timeout(300)
+    ev = lambda: [e for e in page.evaluate("JSON.parse(localStorage.getItem('stb.pending') || '[]').concat(...Object.keys(localStorage).filter(k => k.startsWith('stb.events.')).map(k => JSON.parse(localStorage.getItem(k))))") if e['line_key'] == 'HOWICK|BEACH ROAD|1']
+    tick_at = max(e['device_time'] for e in ev())
+    page.locator('.ab-btn:has-text("Problem")').click(); page.wait_for_selector('.sheet')
+    if page.locator('.sheet >> text=(just done)').count(): page.click('.sheet >> text=(just done)'); page.wait_for_timeout(300)
+    check('a stop with two papers offers Pick what was delivered (not just a number)', page.locator('.sheet >> text=Pick what was delivered').count() == 1 and page.locator('.sheet >> text=Delivered fewer than').count() == 0)
+    page.click('.sheet >> text=Pick what was delivered'); page.wait_for_selector('.part-form')
+    page.locator('.part-form label:has-text("NZH") input').check(); page.wait_for_timeout(200)
+    check('Save waits for a reason for the paper not delivered', page.locator('.part-form button:has-text("Save")').is_disabled() and 'Why wasn' in page.inner_text('.part-form'))
+    page.click('.part-miss >> text=Not at the depot'); page.click('.part-miss >> text=Another driver today'); page.click('.part-miss >> text=Gagan')
+    page.screenshot(path='/tmp/late-part.png')
+    page.click('.part-form button:has-text("Save")'); page.wait_for_timeout(1500); page.wait_for_selector('.tile')
+    last = sorted(ev(), key=lambda e: e['device_time'])[-1]
+    check('the stop keeps the time it was ticked, and is delivered with the reason', last['outcome'] == 'delivered' and last['device_time'] > tick_at and last['device_time'][:19] == tick_at[:19] and 'WD not delivered' in (last['reason'] or ''), f"{last['device_time']} vs {tick_at} {last['outcome']}")
+    check('the tile says the WD went to Gagan', 'WD is late: it goes to Gagan today' in page.inner_text('body'))
+    notes = page.evaluate("JSON.parse(localStorage.getItem('stb.notices') || '[]')")
+    check('Gagan gets a note on the board', any(n.get('to_names') == ['Gagan'] and 'WD' in n['body'] for n in notes), str(notes)[:200])
+    page.goto('http://localhost:8765/'); page.wait_for_selector('.run-tile'); page.wait_for_timeout(500)
+    check('the Special run on the Runs page says who it is for', page.locator('.run-tile:has-text("for Gagan")').count() == 1)
     check('no page errors', not errors, str(errors))
     b.close()
 print('ALL PASSED' if not fails else f'FAILED: {fails}'); sys.exit(1 if fails else 0)

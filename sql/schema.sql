@@ -3022,7 +3022,8 @@ create table if not exists public.late_items (
   special_route  text check (special_route is null or special_route ~ '^SPECIAL[0-9]+$'),
   special_run_id text references public.runs(id) on delete set null,
   note           text check (note is null or char_length(note) <= 300),
-  reason         text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'other')),   -- a reason code, like a couldn't-deliver reason
+  reason         text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'ran_out', 'damaged', 'wrong', 'other')),   -- a reason code, like a couldn't-deliver reason
+  hand_to        text check (hand_to is null or char_length(hand_to) <= 40),   -- a Special run handed to this driver to finish today
   created_by     text,
   created_by_id  uuid default auth.uid(),
   created_at     timestamptz not null default now(),
@@ -3031,8 +3032,9 @@ create table if not exists public.late_items (
   check ((mode = 'next_day' and to_date = from_date + 1 and special_route is null)
       or (mode = 'special' and to_date = from_date and special_route is not null))
 );
-alter table public.late_items add column if not exists reason text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'other'));
+alter table public.late_items add column if not exists reason text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'ran_out', 'damaged', 'wrong', 'other'));
 alter table public.late_items add column if not exists created_by_id uuid default auth.uid();
+alter table public.late_items add column if not exists hand_to text check (hand_to is null or char_length(hand_to) <= 40);
 create index if not exists late_items_from_idx on public.late_items (from_date);
 create index if not exists late_items_to_idx on public.late_items (to_date);
 alter table public.late_items enable row level security;

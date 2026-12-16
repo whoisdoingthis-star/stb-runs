@@ -160,7 +160,9 @@ Sometimes a magazine isn't at the depot in time, or there aren't enough copies. 
 - **Deliver tomorrow**: it comes off today's tiles and turns up on the same run tomorrow, at its usual place, with an orange **LATE MAG** note saying "held over from" the day it missed.
 - **Special run later today**: it comes off this morning's tiles and becomes its own run, called **Special run**, on the Runs page. Open it and tick it like any other run. Each tile says which run it came from.
 
-On the morning it missed, a tile that still has a paper on it shows **LATE MAG** and where the magazine went; a tile that only had the magazine isn't shown. **Late mags…** next to the day on the Runs page does the same for all of that day's runs. Changed your mind? Open it again and tap **Undo** on the one you did (a dispatcher can undo any).
+On the morning it missed, a tile that still has a paper on it shows **LATE MAG** and where the magazine went; a tile that only had the magazine isn't shown. **Only some of the papers went in?** On a stop with two or more papers, tap **Problem → Pick what was delivered**. Tick the ones that went in. For each one that didn't, say why and what happens to it: leave it, later today, tomorrow, or another driver today (they get a note). Save only works once each has both. The stop keeps the time you ticked it.
+
+**Late mags…** next to the day on the Runs page does the same for all of that day's runs. Changed your mind? Open it again and tap **Undo** on the one you did (a dispatcher can undo any).
 
 ### Tile colours
 | Looks like | Means |

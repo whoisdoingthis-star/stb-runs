@@ -23,7 +23,7 @@ import { readExif, photoProof } from './exif.js';
 import { cleanNotice, expiryFor, unreadFor, boardFor, seenBy, NOTICE_DAYS } from './notices.js';
 import { stanLine, STAN_LINES } from './stanlines.js';
 import { deadlineFor } from './watch.js';
-import { isSpecialRoute, isMagazine, specialName, magazinesOn, makeLateItem, nextSpecialRoute, describeLate, LATE_REASONS } from './late.js';
+import { isSpecialRoute, isMagazine, specialName, magazinesOn, makeLateItem, nextSpecialRoute, describeLate, LATE_REASONS, MISS_ACTIONS, partDelivery } from './late.js';
 import { runMapData, crewPicture } from './runmap.js';
 import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, runFinishedAt, shiftCrews } from './shifts.js';
 
@@ -1355,7 +1355,7 @@ async function viewHome() {
             h('button', { class: `run-tile ${(done && done >= stops) || r.closed_at ? 'finished' : ''}`, onclick: () => { location.hash = `#/r/${r.id}`; } },
               h('div', { class: 'rt-main' },
                 h('div', { class: 'rt-name' }, shortRoute(r.route)),
-                h('div', { class: 'rt-sub' }, `${stops} stops · ${r.summary?.copies ?? '?'} items${dockets ? ` · ${dockets} docket${dockets === 1 ? '' : 's'}` : ''}${byTime(r)}`),
+                h('div', { class: 'rt-sub' }, `${stops} stops · ${r.summary?.copies ?? '?'} items${dockets ? ` · ${dockets} docket${dockets === 1 ? '' : 's'}` : ''}${byTime(r)}${r.summary?.forDriver ? ` · for ${r.summary.forDriver}` : ''}`),
                 pickList(r).length && !onRun && !atDepot ? h('div', { class: 'rt-pick' }, h('span', { class: 'rt-pick-label' }, 'Pick'),
                   pickList(r).map((x) => pickItem(x))) : null,
                 done ? h('div', { class: 'bar' }, h('i', { style: `width:${stops ? Math.round((100 * done) / stops) : 0}%` })) : null,
@@ -2260,10 +2260,70 @@ async function viewRun(ids) {
       (close) => h('div', { class: 'menu-group' }, h('div', { class: 'menu-head' }, 'Couldn\u2019t deliver'),
         ...PROBLEMS.map((r) => menuItem(r, () => { close(); recordOutcome(last, 'futile', r); })),
         menuItem('Other reason…', () => { close(); openOtherReason(last); })),
-      total > 1 ? (close) => h('div', { class: 'menu-group' }, h('div', { class: 'menu-head' }, `Delivered fewer than ${total}`),
+      last.lines.length === 1 && partsOf(last.lines[0]).length > 1 ? (close) => h('div', { class: 'menu-group' }, h('div', { class: 'menu-head' }, 'Not all of it delivered'),
+        menuItem('Pick what was delivered\u2026', () => { close(); openPart(last); }, { hint: 'Say why for the rest, and send it later today, tomorrow or to another driver' })) : null,
+      total > 1 && !(last.lines.length === 1 && partsOf(last.lines[0]).length > 1) ? (close) => h('div', { class: 'menu-group' }, h('div', { class: 'menu-head' }, `Delivered fewer than ${total}`),
         h('div', { class: 'seg qty-seg' }, Array.from({ length: Math.min(total - 1, 20) }, (_, i) => i + 1).map((n) =>
           h('button', { onclick: () => { close(); recordOutcome(last, 'short', 'Short', n); } }, String(n))))) : null,
       last.problem ? (close) => h('div', { class: 'menu-group' }, menuItem('It was delivered after all', () => { close(); recordOutcome(last, 'delivered', null, total); })) : null);
+  }
+
+  // Part of a stop delivered (Mike, 17 Dec 2026): pick the papers that went in the box; each one that didn't needs a
+  // reason and what happens to it: left, later today (Special run), tomorrow (same run), or another driver today.
+  // The stop keeps the time it was ticked, so a missed magazine doesn't move the delivery time. Any paper, not just magazines.
+  async function openPart(last) {
+    const line = last.lines[0]; const parts = partsOf(line).filter((p) => !p.late);   // a paper held over from yesterday is just delivered or not
+    const runRoute = line.route || S.data.find((d) => d.run.id === line.run_id)?.run.route;
+    const crew = (app.crew ||= await app.store.crewList().catch(() => [])).filter((c) => !c.extra && c.name !== app.me.name && c.crew !== 'helper').map((c) => c.name);
+    const delivered = new Set(); const misses = {};
+    const box = h('div', { class: 'late-form part-form' });
+    const draw = (close) => {
+      const res = partDelivery(parts, delivered, misses);
+      box.replaceChildren(
+        h('div', { class: 'choice-label' }, 'Tick what went in the box'),
+        h('div', { class: 'late-runs' }, parts.map((p) => h('label', { class: 'late-run' }, h('input', { type: 'checkbox', checked: delivered.has(p.pub) ? '' : null, onchange: (e) => { if (e.target.checked) delivered.add(p.pub); else delivered.delete(p.pub); draw(close); } }), ` ${p.pub}${p.qty > 1 ? ` \u00d7${p.qty}` : ''}${p.late ? ' (held over)' : ''}`))),
+        ...parts.filter((p) => !delivered.has(p.pub)).map((p) => { const m = (misses[p.pub] ||= {}); return h('div', { class: 'part-miss' },
+          h('div', { class: 'part-miss-head' }, `${p.pub} not delivered`),
+          h('div', { class: 'choice-label' }, 'Why?'),
+          h('div', { class: 'seg late-reasons' }, Object.entries(LATE_REASONS).map(([k, t]) => h('button', { 'aria-pressed': String(m.reason === k), onclick: () => { m.reason = k; draw(close); } }, t))),
+          h('div', { class: 'choice-label' }, 'What happens to it?'),
+          h('div', { class: 'seg late-reasons' }, Object.entries(MISS_ACTIONS).filter(([k]) => k !== 'hand' || crew.length).map(([k, t]) => h('button', { 'aria-pressed': String(m.action === k), onclick: () => { m.action = k; draw(close); } }, t))),
+          m.action === 'hand' ? h('div', { class: 'seg late-reasons' }, crew.map((n) => h('button', { 'aria-pressed': String(m.to === n), onclick: () => { m.to = n; draw(close); } }, n))) : '');
+        }),
+        !res.ok ? h('p', { class: 'part-need' }, res.need) : '',
+        h('button', { class: 'btn primary big', disabled: res.ok ? null : '', onclick: () => save(close, res) }, 'Save'));
+    };
+    const save = async (close, res) => {
+      if (!res.ok) return;
+      const st = status()[`${line.run_id}::${line.line_key}`];
+      // Keep the time of the tick: a paper that didn't go in doesn't move when the stop was delivered.
+      const at = st?.done && st.device_time ? new Date(Date.parse(st.device_time) + 1).toISOString() : new Date().toISOString();
+      const fix = geo.last && Date.now() - geo.last.t < 60000 ? geo.last : null;
+      const ev = { id: uuid(), run_id: line.run_id, line_key: line.line_key, address_key: line.address_key, route: runRoute, done: true, outcome: res.outcome,
+        reason: res.reason || null, qty_delivered: res.outcome === 'futile' ? 0 : res.qtyDelivered, user_name: app.me.name, device_time: at, device: deviceLabel(),
+        ...(fix && !st?.done ? { lat: fix.lat, lng: fix.lng, accuracy_m: fix.acc, fix_age_ms: Date.now() - fix.t } : {}) };
+      S.events.push(ev); app.store.addEvents([ev], false);
+      close();
+      const moved = res.missed.filter((m) => m.action !== 'leave');
+      try {
+        if (moved.length) {
+          const [items, runs, seqs] = await Promise.all([app.store.loadLate([date]), app.store.listRuns(), app.store.loadSequences([runRoute])]);
+          const dayRoutes = runs.filter((r) => r.delivery_date === date).map((r) => r.route);
+          for (const m of moved) {
+            const mode = m.action === 'next_day' ? 'next_day' : 'special'; const handTo = m.action === 'hand' ? m.to : null;
+            const open = mode === 'special' ? items.find((x) => x.mode === 'special' && x.special_run_id && (x.hand_to || null) === handTo && runs.some((r) => r.id === x.special_run_id && !r.closed_at)) : null;
+            const sr = open?.special_route || nextSpecialRoute(dayRoutes);
+            const item = makeLateItem({ fromDate: date, pub: m.pub, mode, routes: [runRoute], runs: S.data, by: app.me.name, reason: m.reason, keys: new Set([line.address_key]), specialRoute: mode === 'special' ? sr : null, handTo });
+            const saved = await app.store.saveLate(item, { seqs, appendTo: open?.special_run_id || null });
+            items.push(saved); if (!open && saved.special_route) dayRoutes.push(saved.special_route);
+            if (handTo) app.store.addNotice({ body: `${m.pub} for ${last.label} (from ${shortRoute(runRoute)}) is on ${specialName(saved.special_route)} for you today. Open it from the Runs page.`, to_names: [handTo], expires_at: expiryFor('day') }).catch(() => {});
+          }
+        }
+        toast(moved.length ? `Saved. ${moved.map((m) => `${m.pub}: ${m.action === 'next_day' ? 'tomorrow' : m.action === 'hand' ? `${m.to} today` : 'later today'}`).join(' \u00b7 ')}.` : 'Saved, with the reason.');
+        if (moved.length) route(); else { S.last = { ...last, problem: res.outcome === 'futile' ? 'Not delivered' : res.outcome === 'short' ? 'Part delivered' : null }; render(); }
+      } catch (e) { toast(`The stop is saved, but moving the rest didn\u2019t work: ${e.message}`); }
+    };
+    openSheet(`What went in at ${last.label}?`, (close) => { draw(close); return box; });
   }
 
   function openOtherReason(last) {

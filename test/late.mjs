@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { LATE_REASONS, applyLate, adjustSummary, magazinesOn, makeLateItem, specialRunLines, specialSummary, nextSpecialRoute, isMagazine, specialName, describeLate } from '../js/late.js';
+import { LATE_REASONS, MISS_ACTIONS, partDelivery, mergeIntoRun, takeOutOfRun, applyLate, adjustSummary, magazinesOn, makeLateItem, specialRunLines, specialSummary, nextSpecialRoute, isMagazine, specialName, describeLate } from '../js/late.js';
 let failed = 0;
 const t = (name, fn) => { try { fn(); console.log('✓', name); } catch (e) { failed++; console.log('✗', name, '\n ', e.message); } };
 
@@ -77,6 +77,39 @@ t('a driver can roll just some stops, with a reason code like a couldn’t-deliv
   assert.match(describeLate(one), /^WD \(not enough copies\): 1 copy/);
   assert.throws(() => makeLateItem({ fromDate: '2026-12-14', pub: 'WD', mode: 'next_day', routes: ['HOWICK06'], runs: mon, reason: 'lost' }));
   assert.ok(Object.keys(LATE_REASONS).includes('not_at_depot'));
+});
+
+// Part of a stop delivered (Mike, 17 Dec 2026): 16 Crescent Hills Court, NZH and TVG.
+const both = [{ pub: 'NZH', qty: 1 }, { pub: 'TVG', qty: 1 }];
+t('part delivered: every paper that didn’t go in needs a reason and what happens to it', () => {
+  assert.match(partDelivery(both, new Set(['NZH'])).need, /Why wasn’t the TVG/);
+  assert.match(partDelivery(both, new Set(['NZH']), { TVG: { reason: 'not_at_depot' } }).need, /What happens to the TVG/);
+  assert.match(partDelivery(both, new Set(['NZH']), { TVG: { reason: 'not_at_depot', action: 'hand' } }).need, /Which driver/);
+  assert.equal(partDelivery(both, new Set(['NZH', 'TVG'])).outcome, 'delivered');
+});
+t('part delivered: a paper left undelivered makes the stop short; one sent on leaves the rest delivered in full', () => {
+  const left = partDelivery(both, new Set(['NZH']), { TVG: { reason: 'short', action: 'leave' } });
+  assert.deepEqual([left.outcome, left.qtyDelivered], ['short', 1]); assert.match(left.reason, /TVG not delivered: not enough copies/);
+  const sent = partDelivery(both, new Set(['NZH']), { TVG: { reason: 'not_at_depot', action: 'hand', to: 'Gagan' } });
+  assert.equal(sent.outcome, 'delivered'); assert.match(sent.reason, /to Gagan today/);
+  assert.equal(partDelivery(both, new Set(), { NZH: { reason: 'ran_out', action: 'next_day' }, TVG: { reason: 'ran_out', action: 'special' } }).outcome, 'futile');
+  assert.ok(MISS_ACTIONS.hand && MISS_ACTIONS.next_day && MISS_ACTIONS.special && MISS_ACTIONS.leave);
+});
+t('any paper can be sent on, not just magazines: the Herald to another driver today', () => {
+  const it = makeLateItem({ fromDate: '2026-12-14', pub: 'NZH', mode: 'special', routes: ['HOWICK06'], runs: mon, by: 'Lisa', keys: new Set(['HOWICK|COOK STREET|9']), specialRoute: 'SPECIAL1', handTo: 'Gagan', reason: 'ran_out' });
+  assert.equal(it.hand_to, 'Gagan'); assert.equal(it.lines.length, 1);
+  assert.match(applyLate(run6.run, run6.lines, [it])[1].flags.at(-1).text, /NZH is late: it goes to Gagan today/);
+  assert.equal(specialSummary(specialRunLines(it, 'x'), 'NZH', 'Gagan').forDriver, 'Gagan');
+});
+t('a later stop joins the Special run already out today; undoing one takes only its copies off', () => {
+  const a = makeLateItem({ id: 'A', fromDate: '2026-12-14', pub: 'WD', mode: 'special', routes: ['HOWICK06'], runs: mon, by: 'Lisa', keys: new Set(['HOWICK|COOK STREET|9']), specialRoute: 'SPECIAL1' });
+  const b = makeLateItem({ id: 'B', fromDate: '2026-12-14', pub: 'NZH', mode: 'special', routes: ['HOWICK06'], runs: mon, by: 'Lisa', keys: new Set(['HOWICK|COOK STREET|9', 'HOWICK|COOK STREET|5']), specialRoute: 'SPECIAL1' });
+  const first = specialRunLines(a, 'sp');
+  const m = mergeIntoRun(first, specialRunLines(b, 'sp'));
+  assert.deepEqual(m.lines.map((l) => [l.number, l.pub, l.seq]), [['9', 'WD+NZH', 1], ['5', 'NZH', 2]]);
+  assert.equal(m.changed.length, 2);
+  const t2 = takeOutOfRun(m.lines, b);
+  assert.deepEqual(t2.remove, ['HOWICK|COOK STREET|5']); assert.deepEqual(t2.update[0].parts.map((p) => p.pub), ['WD']);
 });
 
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);
