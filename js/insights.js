@@ -7,6 +7,7 @@
 //  - Facts and suggestions, never marks out of ten for a person.
 
 import { deadlineFor, DEFAULT_DEADLINES } from './watch.js';
+import { isNewspaperPub } from './rows.js';
 import { buildReport } from './report.js';
 
 const NZ = 'Pacific/Auckland';
@@ -36,6 +37,11 @@ export function metres(a, b) {
  * Only delivered ticks made in the app, in the hours around the deadline (a stray evening tick isn't the run).
  * Returns [{ run_id, route, date, kind, deadline, first, last, ticks, lateMin, durationMs, drivers, bulk, paper }]
  */
+/** Magazine stops on the sheets (run|line), when the lines carry their pub. Magazines aren't held to the deadline (decision 0106). */
+const magazineKeys = (lines) => new Set(lines.filter((l) => l.pub && !isNewspaperPub(l.pub)).map((l) => `${l.run_id}|${l.line_key}`));
+/** Ticks without the magazine stops, for timing a morning against its deadline. */
+export const withoutMagazines = (ticks, lines = []) => { const m = magazineKeys(lines); return m.size ? ticks.filter((t) => !m.has(`${t.run_id}|${t.line_key}`)) : ticks; };
+
 export function runMornings(runs, ticks, deadlines = DEFAULT_DEADLINES) {
   const by = new Map(); for (const t of ticks) { if (!by.has(t.run_id)) by.set(t.run_id, []); by.get(t.run_id).push(t); }
   return runs.map((r) => {
@@ -144,7 +150,8 @@ export function complaintPicture({ from, to, complaints, photos, ticks, delivere
  * lines: [{ run_id, line_key }] (every stop on every sheet); ticks carry line_key.
  */
 export function keyMetrics({ runs = [], lines = [], ticks = [], mornings = null, deadlines = DEFAULT_DEADLINES, complaintCount = 0, complaintsByRoute = [] }) {
-  const ms = mornings || runMornings(runs, ticks, deadlines);
+  const ms = mornings || runMornings(runs, withoutMagazines(ticks, lines), deadlines);
+  const mags = magazineKeys(lines);
   const dl = new Map(runs.map((r) => [r.id, deadlineFor(r.delivery_date, deadlines).at]));
   const latest = new Map(); // run|line -> its latest tick (ticks are only ever added; the last one is how the stop stands)
   for (const t of ticks) { if (!dl.has(t.run_id)) continue; const k = `${t.run_id}|${t.line_key}`; const cur = latest.get(k); if (!cur || String(t.device_time) > String(cur.device_time)) latest.set(k, t); }
@@ -158,7 +165,8 @@ export function keyMetrics({ runs = [], lines = [], ticks = [], mornings = null,
     if (e.method === 'paper') { paper += 1; continue; }
     if (e.outcome === 'futile') { futile += 1; bump(l.run_id, false); continue; }
     if (e.outcome === 'short') { short += 1; bump(l.run_id, false); continue; }
-    const ok = Date.parse(e.device_time) <= dl.get(l.run_id); if (ok) difot += 1; else late += 1; bump(l.run_id, ok);
+    const ok = mags.has(`${l.run_id}|${l.line_key}`) || Date.parse(e.device_time) <= dl.get(l.run_id); // a magazine delivered counts as on time (0106)
+    if (ok) difot += 1; else late += 1; bump(l.run_id, ok);
   }
   const measured = due - paper; const delivered = difot + late + short + paper;
   const mean = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
@@ -197,7 +205,7 @@ const round5 = (n) => Math.max(5, Math.ceil(n / 5) * 5);
  */
 export function buildInsights({ runs = [], ticks = [], lines = [], complaints = [], photos = [], deadlines = DEFAULT_DEADLINES, from, to } = {}) {
   const inRange = runs.filter((r) => (!from || r.delivery_date >= from) && (!to || r.delivery_date <= to));
-  const mornings = runMornings(inRange, ticks, deadlines);
+  const mornings = runMornings(inRange, withoutMagazines(ticks, lines), deadlines);
   const days = new Set(mornings.filter((m) => m.ticks || m.paper).map((m) => m.date)).size;
   const lo = from || inRange.map((r) => r.delivery_date).sort()[0] || null; const hi = to || inRange.map((r) => r.delivery_date).sort().pop() || null;
   const delivered = mornings.reduce((n, m) => n + (m.ticks || 0) + (m.paper || 0), 0);

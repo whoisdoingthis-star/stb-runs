@@ -4,6 +4,8 @@
 # narrow set of tools and no database key, then record the result with the bridge's own finish function.
 # The repository is public, so its logs are too: nothing here prints the job, Claude's output or a secret.
 # Nothing runs between 1 am and 8 am New Zealand time, when the paper runs are on.
+# A job may name a base branch (decision 0105): the lane fetches it and cuts bridge/<code> from it before Claude starts.
+# The lane's own script is copied out of the working folders first (lane-tools), so a branch that changes it can't change how the job is recorded.
 name: Bridge cloud lane
 on:
   schedule:
@@ -31,6 +33,9 @@ jobs:
       HOLD_FILE: ${{ github.workspace }}/bridge-job/hold.md
       SUMMARY_FILE: ${{ github.workspace }}/bridge-job/summary.md
       CLAUDE_OUT: ${{ github.workspace }}/bridge-job/claude.json
+      LANE_DIR: ${{ github.workspace }}/../lane-tools          # outside the folders Claude works in
+      LANE_JS: ${{ github.workspace }}/../lane-tools/cloud-lane.mjs
+      PUSH_FILE: ${{ github.workspace }}/../lane-tools/push.md
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,7 +46,7 @@ jobs:
 
       - name: Take the next job
         id: next
-        run: mkdir -p bridge-job && node tools/cloud-lane.mjs next
+        run: mkdir -p bridge-job "$LANE_DIR" && cp tools/cloud-lane.mjs "$LANE_JS" && node "$LANE_JS" next
         env:
           HAS_AGENT_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' || secrets.CLAUDE_CODE_OAUTH_TOKEN != '' }}
           HAS_OLLIE_REPO: ${{ secrets.OLLIE_REPO_TOKEN != '' }}
@@ -58,7 +63,10 @@ jobs:
           fetch-depth: 0
           persist-credentials: false   # Claude can read files: the token must not sit in .git/config
 
+      # The branch: bridge/<code> from main, or from the job's base branch (0105). A base branch that isn't on origin
+      # holds the job here, before Claude starts. The name reaches this step only after `next` has checked it.
       - name: Get ready
+        id: ready
         if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
@@ -66,9 +74,15 @@ jobs:
           git config user.email "noreply@anthropic.com"
           cp "$GITHUB_WORKSPACE/${{ steps.next.outputs.brief }}" "$GITHUB_WORKSPACE/bridge-job/brief.md"
           if [ "${{ steps.next.outputs.mode }}" = repo ]; then
-            if [ -f package.json ]; then npm install --no-audit --no-fund --silent; fi
-            git checkout -b "bridge/${{ steps.next.outputs.code }}"
+            node "$LANE_JS" prepare
+            if [ "$(git rev-parse --abbrev-ref HEAD)" = "bridge/$CODE" ] && [ -f package.json ]; then npm install --no-audit --no-fund --silent; fi
+          else
+            echo "from=origin/main" >> "$GITHUB_OUTPUT"
           fi
+        env:
+          CODE: ${{ steps.next.outputs.code }}
+          BASE_BRANCH: ${{ steps.next.outputs.base }}
+          REPO_NAME: ${{ steps.next.outputs.repo || github.repository }}
 
       # Claude gets the job, the repository and these tools only: no database key, no push, no Google, no mail.
       # Ollie and Simon may also merge branches already fetched (fetch-depth 0), to build on an earlier step (decision 0094).
@@ -76,7 +90,7 @@ jobs:
       # A watcher checks the bridge every minute and stops Claude if the job is cancelled or the bridge is paused.
       - name: Do the job
         id: claude
-        if: steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web'
+        if: (steps.next.outputs.mode == 'repo' || steps.next.outputs.mode == 'web') && steps.ready.outputs.held != 'true'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
           if [ "${{ steps.next.outputs.lane }}" = simon ]; then
@@ -100,7 +114,7 @@ jobs:
           result=""
           while kill -0 "$pid" 2>/dev/null; do
             sleep 60
-            if [ "$(node "$GITHUB_WORKSPACE/tools/cloud-lane.mjs" should-stop)" = stop ]; then kill "$pid" 2>/dev/null; result=stopped; break; fi
+            if [ "$(node "$LANE_JS" should-stop)" = stop ]; then kill "$pid" 2>/dev/null; result=stopped; break; fi
           done
           code=0; wait "$pid" || code=$?
           if [ -z "$result" ]; then
@@ -108,8 +122,10 @@ jobs:
           fi
           echo "Claude: $result"
           echo "result=$result" >> "$GITHUB_OUTPUT"
-          if [ "$(git rev-list --count origin/main..HEAD)" -gt 0 ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
+          # Built means commits since the branch was cut: from main, or from the base branch (0105).
+          if [ "$(git rev-list --count "$FROM..HEAD")" -gt 0 ]; then echo "built=true" >> "$GITHUB_OUTPUT"; fi
         env:
+          FROM: ${{ steps.ready.outputs.from }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           LANE: ${{ steps.next.outputs.lane }}
@@ -127,38 +143,58 @@ jobs:
             bash "$GITHUB_WORKSPACE/${{ steps.next.outputs.check }}"
           else
             npm run check
-            node tools/check-docs.mjs --diff origin/main HEAD
+            node tools/check-docs.mjs --diff "$FROM" HEAD
           fi
+        env:
+          FROM: ${{ steps.ready.outputs.from }}
 
       # Work is never merged or pushed to main: it goes on its own branch, as a draft pull request for Mike.
+      # A job that changes workflow files is held, not pushed: GitHub refuses those from the lane's token. A refused push
+      # or a pull request that can't be opened also holds the job, with git's own words, never "done" (run 49751084565).
       - name: Keep it on a branch, as a draft pull request
         id: branch
         if: always() && steps.claude.outputs.built == 'true'
         working-directory: ${{ steps.next.outputs.dir }}
         run: |
-          b="bridge/${{ steps.next.outputs.code }}"
-          if [ -n "${{ steps.next.outputs.repo }}" ]; then
-            git push "https://x-access-token:${GH_TOKEN}@github.com/${{ steps.next.outputs.repo }}.git" "HEAD:refs/heads/$b"
-          else
-            git push origin "HEAD:refs/heads/$b"
-          fi
-          echo "name=$b" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          b="bridge/$CODE"
+          if [ -n "$REPO" ]; then export PUSH_REMOTE="https://x-access-token:${GH_TOKEN}@github.com/$REPO.git"; else export PUSH_REMOTE=origin; export PATCH_FILE="$LANE_DIR/bridge-$CODE.patch"; fi
+          node "$LANE_JS" push
+          if [ -s "$PUSH_FILE" ]; then exit 0; fi
           printf 'Bridge job %s, done by the cloud lane on GitHub (decision 0087). Checks: %s.\n\nThe summary is in the bridge note for this job. Draft: Mike merges.\n' \
-            "${{ steps.next.outputs.code }}" "${{ steps.checks.outcome }}" > "$GITHUB_WORKSPACE/bridge-job/pr.md"
-          url=$(gh pr create --repo "${{ steps.next.outputs.repo || github.repository }}" --draft --base main --head "$b" --title "Bridge job ${{ steps.next.outputs.code }}: $(git log -1 --format=%s)" --body-file "$GITHUB_WORKSPACE/bridge-job/pr.md") || true
-          echo "pr=$url" >> "$GITHUB_OUTPUT"
+            "$CODE" "${{ steps.checks.outcome }}" > "$GITHUB_WORKSPACE/bridge-job/pr.md"
+          if [ -n "$BASE_BRANCH" ]; then
+            printf '\nStacked on `%s` (decision 0105): this branch was cut from it, not from main, so until that branch is merged this pull request also shows its commits. Merge `%s` first.\n' \
+              "$BASE_BRANCH" "$BASE_BRANCH" >> "$GITHUB_WORKSPACE/bridge-job/pr.md"
+          fi
+          if url=$(gh pr create --repo "${REPO:-$GITHUB_REPOSITORY}" --draft --base main --head "$b" --title "Bridge job $CODE: $(git log -1 --format=%s)" --body-file "$GITHUB_WORKSPACE/bridge-job/pr.md" 2> "$LANE_DIR/pr.err"); then
+            echo "pr=$url" >> "$GITHUB_OUTPUT"
+          else
+            PR_ERR="$LANE_DIR/pr.err" node "$LANE_JS" pr-failed
+          fi
         env:
           GH_TOKEN: ${{ steps.next.outputs.repo != '' && secrets.OLLIE_REPO_TOKEN || github.token }}
+          CODE: ${{ steps.next.outputs.code }}
+          REPO: ${{ steps.next.outputs.repo }}
+          FROM: ${{ steps.ready.outputs.from }}
+          BASE_BRANCH: ${{ steps.next.outputs.base }}
+
+      # Only Stan's own work (this public repository): Ollie's and Simon's repositories are private.
+      - name: Save the commits the lane couldn't push
+        if: always() && steps.next.outputs.repo == '' && steps.branch.outputs.patch != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: bridge-${{ steps.next.outputs.code }}-patch
+          path: ${{ steps.branch.outputs.patch }}
+          retention-days: 7
 
       - name: Record how it went
         if: always() && steps.next.outputs.has == 'true'
-        run: node tools/cloud-lane.mjs finish
+        run: node "$LANE_JS" finish
         env:
           JOB_ID: ${{ steps.next.outputs.id }}
           CODE: ${{ steps.next.outputs.code }}
           LANE: ${{ steps.next.outputs.lane }}
-          MODE: ${{ steps.next.outputs.mode }}
+          MODE: ${{ steps.ready.outputs.held == 'true' && 'hold' || steps.next.outputs.mode }}
           CLAUDE_RESULT: ${{ steps.claude.outputs.result }}
           BUILT: ${{ steps.claude.outputs.built }}
           CHECKS: ${{ steps.checks.outcome }}

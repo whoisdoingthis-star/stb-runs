@@ -4,7 +4,7 @@
 // Both keep a local copy of open runs and a queue of taps not yet sent,
 // so the app keeps working with no signal.
 
-import { lineRows, runRow, changeRecord, keptTicks } from './rows.js';
+import { lineRows, runRow, changeRecord, keptTicks, withDeadlineCounts } from './rows.js';
 import { seqTarget } from './sequence.js';
 import { applyLate, adjustSummary, specialRunLines, specialSummary, mergeIntoRun, takeOutOfRun } from './late.js';
 
@@ -343,6 +343,7 @@ export class LocalStore extends Base {
   async saveAccessCodes(route, codes) { LS.set(`stb.codes.${route}`, codes); }
   // Demo mode keeps a note that a photo was taken (the photo itself stays on the phone).
   async savePhoto(blob, meta) { LS.set('stb.demo.photos', [...LS.get('stb.demo.photos', []), { ...meta, taken_at: new Date().toISOString() }]); return null; }
+  async photoUrls() { return {}; } // demo mode keeps no photo files
   async loadPhotos(ids) { return LS.get('stb.demo.photos', []).filter((p) => ids.includes(p.run_id)); }
   async loadDestinations(keys) { return globalThis.__stbFakeDest ? globalThis.__stbFakeDest(keys) : {}; }
   // Demo mode has no routing; tests can hand in a route with window.__stbFakeRoute.
@@ -442,9 +443,9 @@ export class SupabaseStore extends Base {
     data.forEach((r) => { r.summary = adjustSummary(r, late); });
     const ids = data.map((r) => r.id);
     if (ids.length) {
-      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by').in('run_id', ids);
+      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by, deadline_lines, deadline_done, deadline_last_tick').in('run_id', ids);
       const by = Object.fromEntries((st || []).map((x) => [x.run_id, x]));
-      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; });
+      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; withDeadlineCounts(r, by[r.id]); });
     }
     LS.set('stb.runlist', data);
     return data;
@@ -578,7 +579,7 @@ export class SupabaseStore extends Base {
   }
   async loadEvents(ids) {
     try {
-      const { data, error } = await this.sb.from('tap_events')
+      const { data, error } = await this.sb.from('tap_events_current')
         .select('id, run_id, line_key, done, outcome, reason, qty_delivered, user_name, device_time, server_time, accuracy_m')
         .in('run_id', ids).order('device_time');
       if (error) throw error;
@@ -628,9 +629,17 @@ export class SupabaseStore extends Base {
     if (error) throw error;
     return path;
   }
+  /** Short-lived links to stored photos, so they can be looked at again. Returns { path: url }. */
+  async photoUrls(paths) {
+    if (!paths.length) return {};
+    try {
+      const { data } = await this.sb.storage.from('delivery-photos').createSignedUrls(paths, 3600);
+      return Object.fromEntries((data || []).filter((u) => u.signedUrl).map((u) => [u.path, u.signedUrl]));
+    } catch { return {}; }
+  }
   async loadPhotos(ids) {
     try {
-      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name').in('run_id', ids);
+      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name, path, added_later').in('run_id', ids);
       if (error) throw error;
       return data;
     } catch { return []; }
@@ -759,7 +768,7 @@ export class SupabaseStore extends Base {
     const ids = runs.map((r) => r.id); const ticks = [];
     for (let i = 0; i < ids.length; i += 20) {
       for (let page = 0; ; page += 1000) {
-        const rows = must(await this.sb.from('tap_events').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
+        const rows = must(await this.sb.from('tap_events_current').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
         ticks.push(...rows); if (rows.length < 1000) break;
       }
     }

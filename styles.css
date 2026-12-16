@@ -321,6 +321,12 @@ html.big .street h2 { font-size: 24px; padding: 12px 14px; }
 html.big .cam { font-size: 18px; padding: 10px 14px; }
 html.big .tile.done .cam.has { background: #fff; color: #15803d; }
 .photo-sheet { max-height: 92vh; overflow: auto; }
+.photo-viewer .photo-sheet { width: 100%; max-width: 720px; max-height: 100vh; }
+.photo-fig { margin: 8px 0 16px; }
+.photo-full { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: #000; border-radius: 10px; }
+.photo-fig figcaption { margin: 6px 0; font-weight: 800; font-size: 16px; }
+.photo-fig .btn { display: block; text-align: center; text-decoration: none; }
+.photo-missing { padding: 24px 12px; background: var(--panel, var(--bg)); border-radius: 10px; text-align: center; }
 .photo-preview { display: block; width: 100%; max-height: 45vh; object-fit: contain; background: #000; border-radius: 10px; margin: 8px 0; }
 #toast button + button { margin-left: 0; }
 

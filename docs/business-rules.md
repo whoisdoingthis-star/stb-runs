@@ -156,6 +156,8 @@ A Navigate for several stops at once (Google Maps waypoints) and our own floatin
 ## Deadlines and the morning watch (Mike, 13 Nov 2026)
 - **Runs must be finished by 6:00 am Monday to Friday, and 7:00 am on weekends and public holidays.** The times and the holiday list are set in Dispatch. ([decision 0028](decisions/0028-morning-watch.md))
 - A run is *running late* when its finish estimate is past the deadline; *not started: will be late* when it hasn't begun and can no longer finish in time. Both say by how many minutes.
+- **A stop ticked hours later, away from the address, can be corrected to when it was delivered** (Mike, 16 Dec 2026), only when the tick's GPS shows it wasn't made at the door. A dispatcher's correction replaces that tick; the tick is kept. ([decision 0107](decisions/0107-corrections-replace-a-catch-up-tick.md))
+- **Only newspapers are held to the deadline; magazines aren't** (Mike, 16 Dec 2026). A stop counts when its publication includes the Herald or the Sunday Star-Times (NZH, NZHR, SST, SSTR, or a combination like NZH+NHG). A run is done for the deadline at its last newspaper tick, so magazines ticked later in the day don't make it late, and a delivered magazine counts as on time in DIFOT. ([decision 0106](decisions/0106-magazines-not-held-to-deadline.md)) — `public.is_newspaper_pub`, `js/rows.js` `deadlineFinishedAt`
 - **New starts** get a photo on their first day (the app asks), like complaint addresses.
 
 ## Delivery report (Mike, 13 Nov 2026)

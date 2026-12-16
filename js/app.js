@@ -8,7 +8,7 @@ import { Geo } from './geo.js';
 import { applySequence, moveKeys, mergeOrder } from './sequence.js';
 import { layoutFor, arrange } from './village.js';
 import { isRetailPub, basePub } from './parser.js';
-import { sha256Hex, runComplete, rebundle, keptTicks } from './rows.js';
+import { sha256Hex, runComplete, rebundle, keptTicks, deadlineFinishedAt } from './rows.js';
 import { Guide, parseOrs, stopNotes, showDistance } from './assistant.js';
 import { playSplash, soundOn, setSound, chimes } from './splash.js';
 import { findStrays, findSwaps, findTwins } from './strays.js';
@@ -20,12 +20,13 @@ import { stanVoice, voicePref, setVoicePref, voiceDownloaded } from './stanvoice
 import { stanReply, STAN_HELLO } from './stanchat.js';
 import { avatar, setKnown, knownAvatars, ICONS as AVATAR_ICONS, photoToDataUrl } from './avatars.js';
 import { readExif, photoProof } from './exif.js';
+import { photosForAddress, photoCaption, photoFileName } from './photoview.js';
 import { cleanNotice, expiryFor, unreadFor, boardFor, seenBy, NOTICE_DAYS } from './notices.js';
 import { stanLine, STAN_LINES } from './stanlines.js';
 import { deadlineFor } from './watch.js';
 import { isSpecialRoute, isMagazine, specialName, magazinesOn, makeLateItem, nextSpecialRoute, describeLate, LATE_REASONS, MISS_ACTIONS, partDelivery } from './late.js';
 import { runMapData, crewPicture } from './runmap.js';
-import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, runFinishedAt, shiftCrews } from './shifts.js';
+import { DUTY_LABEL, currentDuty, shiftStart, clock, MotionWatch, distanceM, estimateFinish, autoOffAt, shiftCrews } from './shifts.js';
 
 // ---------------------------------------------------------------- helpers
 
@@ -896,7 +897,7 @@ function openBoard(data, refresh, todayRuns = []) {
       const today = nzToday(); const runs = todayRuns.filter((r) => r.delivery_date === today && ((r.done || 0) > 0 || r.closed_at));
       if (!runs.length) return;
       const [sp, w, rows, dl] = await Promise.all([import('./spares.js'), import('./watch.js'), app.store.loadSpares().catch(() => []), app.store.getSetting('deadlines').catch(() => null)]);
-      const lines = sp.morningLines(runs.map((r) => ({ route: r.route, finishedAt: runFinishedAt(r) })), w.deadlineFor(today, dl || undefined).at, (t) => new Date(t).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' }));
+      const lines = sp.morningLines(runs.map((r) => ({ route: r.route, finishedAt: deadlineFinishedAt(r) })), w.deadlineFor(today, dl || undefined).at, (t) => new Date(t).toLocaleTimeString('en-NZ', { hour: 'numeric', minute: '2-digit' }));
       const spares = sp.spareText(sp.spareDay(rows, today));
       morning.replaceChildren(h('div', { class: 'stan-card-h' }, 'This morning'), h('div', { class: 'nb-note nb-morning' },
         h('ul', null, lines.map((l) => h('li', { class: l.late ? 'late' : '' }, h('b', null, l.name), ` ${l.text}`))),
@@ -2341,7 +2342,7 @@ async function viewRun(ids) {
   // the box, stamped with the address and time, saved to the run and ready to
   // send on WhatsApp.
   const watched = (l) => (S.watch[l.route] || []).includes(l.address_key);
-  const photosOf = (l) => S.photos.filter((p) => p.run_id === l.run_id && p.address_key === l.address_key);
+  const photosOf = (l) => photosForAddress(S.photos, l);
   // A photo is asked for at watched addresses, complaints, and new starts on their first sheet (Mike, 13 Nov 2026:
   // a first-day photo settles "new start not actioned" before it's raised).
   const wantsPhoto = (l) => watched(l) || (l.flags || []).some((f) => f.type === 'complaint' || f.type === 'start');
@@ -2352,6 +2353,39 @@ async function viewRun(ids) {
     const f = camInput.files[0]; camInput.value = '';
     if (f && camFor) photoTaken(camFor, f);
   });
+  // Tapping a tile's photo shows the photos already taken at that address, full screen, with when they were taken
+  // and a way to save them. Adding another is its own button (decision 0099).
+  async function viewPhotos(l) {
+    const list = photosOf(l);
+    const addr = `${l.number} ${titleCase(l.street)}`;
+    const urls = await app.store.photoUrls(list.filter((p) => p.path && !p.url).map((p) => p.path));
+    const figs = list.map((p) => {
+      const src = p.url || urls[p.path];
+      const name = photoFileName(addr, p);
+      return h('figure', { class: 'photo-fig' },
+        src ? h('img', { class: 'photo-full', src, alt: `Delivery photo, ${addr}, ${photoCaption(p)}` })
+          : h('div', { class: 'photo-missing' }, app.store.mode === 'demo' ? 'Demo mode keeps no photo files.' : 'This photo can’t be loaded just now. Check your signal and try again.'),
+        h('figcaption', null, photoCaption(p)),
+        src ? h('a', { class: 'btn big', href: src, download: name, target: '_blank', rel: 'noopener', onclick: async (e) => {
+          // Phones that can share a file offer Save to photos / WhatsApp; otherwise the link downloads it.
+          try {
+            const f = new File([await (await fetch(src)).blob()], name, { type: 'image/jpeg' });
+            if (navigator.canShare?.({ files: [f] })) { e.preventDefault(); await navigator.share({ files: [f], text: `${addr}, ${photoCaption(p)}` }); }
+          } catch { /* the plain link still works */ }
+        } }, 'Save photo') : null);
+    });
+    const close = () => { panel.remove(); document.removeEventListener('keydown', esc); };
+    const esc = (e) => { if (e.key === 'Escape') close(); };
+    const panel = h('div', { class: 'sheet-backdrop photo-viewer', onclick: (e) => { if (e.target === panel) close(); } },
+      h('div', { class: 'sheet photo-sheet', role: 'dialog', 'aria-label': `Delivery photos at ${addr}` },
+        h('div', { class: 'sheet-head' }, h('h2', null, `📷 ${addr}`), h('button', { class: 'icon-btn', 'aria-label': 'Close', onclick: close }, '✕')),
+        ...figs,
+        h('div', { style: 'display:flex;gap:8px;margin-top:10px' },
+          h('button', { class: 'btn', style: 'flex:1', onclick: () => { close(); takePhoto(l); } }, 'Add another photo'),
+          h('button', { class: 'btn', style: 'flex:1', onclick: close }, 'Done'))));
+    document.addEventListener('keydown', esc);
+    document.body.append(panel);
+  }
   function takePhoto(l) { camFor = l; camLater = false; camInput.click(); }
   // A photo for any address, added afterwards from the camera or the phone's gallery
   // (Lisa, 11 Nov 2026: she photographed 27 Luplau with the phone's camera and had nowhere to put it).
@@ -2446,7 +2480,7 @@ async function viewRun(ids) {
       saveMsg.className = 'small muted'; saveMsg.textContent = 'Saving to the run…';
       try {
         await app.store.savePhoto(blob, meta);
-        S.photos.push({ ...meta, taken_at: when.toISOString() }); render();
+        S.photos.push({ ...meta, taken_at: when.toISOString(), url: URL.createObjectURL(blob) }); render();
         saveMsg.className = 'small ok'; saveMsg.textContent = app.store.mode === 'demo' ? 'Kept on this phone (demo mode).' : '✓ Saved to the run.';
       } catch (e) {
         saveMsg.className = 'small fail';
@@ -2747,9 +2781,9 @@ async function viewRun(ids) {
     S.notes[l.address_key] ? h('div', { class: 'note tile-note' }, `\ud83d\udcdd ${S.notes[l.address_key].note}`) : null,
     (wantsPhoto(l) || photosOf(l).length) ? h('span', {
       class: `cam ${photosOf(l).length ? 'has' : ''}`, role: 'button', tabindex: '0',
-      'aria-label': `Take a delivery photo at ${l.number} ${titleCase(l.street)}`,
-      onclick: (e) => { e.stopPropagation(); e.preventDefault(); if (drag.suppressClick) return; takePhoto(l); },
-    }, photosOf(l).length ? `📷 Photo taken (${photosOf(l).length})` : '📷 Take photo') : null,
+      'aria-label': `${photosOf(l).length ? 'See the delivery photos' : 'Take a delivery photo'} at ${l.number} ${titleCase(l.street)}`,
+      onclick: (e) => { e.stopPropagation(); e.preventDefault(); if (drag.suppressClick) return; if (photosOf(l).length) viewPhotos(l); else takePhoto(l); },
+    }, photosOf(l).length ? `📷 See photo (${photosOf(l).length})` : '📷 Take photo') : null,
     outcome === 'futile' ? h('div', { class: 'outcome' }, `Not delivered: ${ev.reason || 'no reason given'}`) : null,
     outcome === 'short' ? h('div', { class: 'outcome' }, `Short: ${ev.qty_delivered} of ${l.qty} delivered`) : null,
     done ? h('div', { class: 'done-word' }, outcome === 'futile' ? 'NOT DELIVERED' : outcome === 'short' ? 'SHORT' : 'DONE') : null);
