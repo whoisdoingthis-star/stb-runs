@@ -147,6 +147,15 @@ button { cursor: pointer; }
 .flag.start { background: var(--info-bg); color: var(--info); }
 .flag.complaint, .flag.stop { background: var(--bad-bg); color: var(--bad); }
 .flag.weekday, .flag.unrouted { background: var(--warn-bg); color: var(--warn); }
+/* Late magazines (decision 0104) */
+.flag.late { background: var(--warn-bg); color: var(--warn); }
+.late-list { margin: 0 2px 8px; display: grid; gap: 4px; }
+.late-row { font-size: 14px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.late-runs { display: grid; gap: 6px; margin: 10px 0 14px; }
+.late-run { display: flex; align-items: center; gap: 8px; font-size: 16px; min-height: 40px; }
+.late-run input { width: 22px; height: 22px; }
+.late-form .btn.big { width: 100%; }
+.late-done { margin-top: 14px; display: grid; gap: 6px; }
 .finished { text-align: center; padding: 30px 10px; color: var(--done); font-weight: 700; font-size: 18px; }
 
 /* ---------- toast ---------- */
@@ -1113,3 +1122,8 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .rh.slim .rh-slim { display: flex; }
 .rh.slim .rh-title, .rh.slim .rh-prog, .rh.slim .rh-fold { display: none; }
 .rh.slim + .check-slot { display: none; }   /* Stan's suggestions wait behind the line and badge until the header is opened */
+.seg.late-reasons { display: grid; grid-template-columns: 1fr 1fr; }
+.seg.late-reasons button { white-space: normal; min-height: 44px; }
+.part-miss { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 6px; }
+.part-miss-head { font-weight: 700; color: var(--warn); }
+.part-need { color: var(--warn); font-weight: 600; margin: 8px 0; }
