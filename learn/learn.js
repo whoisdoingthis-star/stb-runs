@@ -84,7 +84,7 @@ function viewHome() {
     h('h2', { class: 'sc-h' }, 'Courses'),
     h('div', { class: 'sc-grid' }, ORDER.map(courseCard)),
     h('h2', { class: 'sc-h' }, 'Practise in Sandbox Stan'),
-    h('p', { class: 'small muted' }, 'The real app, with made-up runs. Nothing you do there reaches the real runs, and you can start again any time.'),
+    h('p', { class: 'small muted sc-read' }, 'The real app, with made-up runs. Nothing you do there reaches the real runs, and you can start again any time.'),
     h('div', { class: 'sc-tasks' }, Object.entries(TASKS).map(([id, t]) => h('a', { class: `sc-task ${got.has(`task:${id}`) ? 'fin' : ''}`, href: `../sandbox/?task=${id}` },
       h('span', { class: 'sc-tick', 'aria-hidden': 'true' }, got.has(`task:${id}`) ? '✓' : '○'),
       h('span', null, h('b', null, t.title), h('span', { class: 'small muted' }, ` · ${COURSES[t.course].title}`), got.has(`task:${id}`) ? h('span', { class: 'sr-only' }, ' (done)') : null)))),
@@ -132,7 +132,7 @@ async function viewFinished(id) {
   root.replaceChildren(h('div', { class: 'page sc' },
     h('div', { class: 'sc-hello' }, stan({ pose: 'hop', size: 84 }), h('div', null, h('h1', null, `${c.title}: done!`), h('p', { class: 'muted' }, me?.name ? 'Saved to your name.' : 'Saved on this phone.'))),
     c.tasks.length ? [h('h2', { class: 'sc-h' }, 'Now practise it'),
-      h('p', { class: 'small muted' }, 'Sandbox Stan is the real app with made-up runs. Do each one there; it ticks itself off when you’ve done it.'),
+      h('p', { class: 'small muted sc-read' }, 'Sandbox Stan is the real app with made-up runs. Do each one there; it ticks itself off when you’ve done it.'),
       h('div', { class: 'sc-tasks' }, c.tasks.map((t) => h('a', { class: `sc-task ${got.has(`task:${t}`) ? 'fin' : ''}`, href: `../sandbox/?task=${t}` }, h('span', { class: 'sc-tick', 'aria-hidden': 'true' }, got.has(`task:${t}`) ? '✓' : '○'), h('span', null, h('b', null, TASKS[t].title), h('br'), h('span', { class: 'small muted' }, TASKS[t].ask)))))] : null,
     h('a', { class: 'btn primary big', href: c.tasks.length ? `../sandbox/?task=${c.tasks.find((t) => !got.has(`task:${t}`)) || c.tasks[0]}` : '#', style: 'margin-top:16px' }, c.tasks.length ? 'Open Sandbox Stan' : 'Back to Stan’s School'),
     h('a', { class: 'btn big', href: '#', style: 'margin-top:8px' }, 'Stan’s School')));

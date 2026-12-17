@@ -155,6 +155,12 @@ If you do a run on the **paper sheet**, that's fine: Mike closes it in Dispatch 
 - The **magnifying glass** finds a number, street or note. **⋯** has everything else: To do only, your order or the sheet's, tiles, text, colours, text a link to the run, door codes, refresh, sheet checks, and (in red, at the bottom) putting the run back in sheet order or unticking everything.
 - Unit numbers read the way you'd say them: **12** with **Unit 2C** underneath, **87** with **Suite 1**.
 
+### Searching for an address
+The search on a run, and **Add a photo to an address**, forgive a slip. Type the words in any order, with or without capitals or commas. **Rd** and **Road** count as the same, and so do St/Street, Ave/Avenue, Pl/Place, Cres/Crescent and Dr/Drive. One wrong letter is fine in a word of five letters or more, so "Luplou" still finds Luplau. Short words must be right.
+
+### When a button is grey
+A button you can't press now says why in words beside it. On **Check the sheet**, **Save** says **Tick at least one run to save**. In **My runs today**, a saved set with none of its runs on today says so next to it.
+
 ### Late magazines
 Sometimes a magazine isn't at the depot in time, or there aren't enough copies. On a run with a magazine on it, tap **Late mag** in the bottom bar (or **Problem → Magazine late** on one stop). Say why (not at the depot, came in after we left, not enough copies, other), pick the magazine, and choose:
 - **Deliver tomorrow**: it comes off today's tiles and turns up on the same run tomorrow, at its usual place, with an orange **LATE MAG** note saying "held over from" the day it missed.

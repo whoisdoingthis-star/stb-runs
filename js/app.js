@@ -5,6 +5,7 @@ import { syncTraining, cachedTraining } from './training-sync.js';
 // The site's own address (the app's folder), so Stan's School and Sandbox Stan links work from the app and from inside the sandbox.
 const SITE = new URL('../', import.meta.url);
 import { Geo } from './geo.js';
+import { makeMatcher, searchBy } from './match.js';
 import { applySequence, moveKeys, mergeOrder } from './sequence.js';
 import { layoutFor, arrange } from './village.js';
 import { isRetailPub, basePub } from './parser.js';
@@ -1143,6 +1144,7 @@ function openMyRuns(todayRuns, done) {
     return h('span', { class: 'setup-chip' },
       h('button', { class: 'btn', disabled: !ids.length, title: ids.length ? '' : 'None of these runs are on today', onclick: () => { order = ids; draw(); } },
         h('b', null, su.name), ` ${su.routes.map(shortRoute).join(' → ')}`),
+      ids.length ? null : h('span', { class: 'small muted setup-why' }, ' None of these runs are on today'),
       mayDrop(su) ? h('button', { class: 'icon-btn setup-x', 'aria-label': `Delete ${su.name}`, onclick: async () => {
         if (!confirm(`Delete “${su.name}” for everyone?`)) return;
         try { drawSetups(await app.store.dropSetup(su.id)); } catch (e) { toast(`Couldn’t delete: ${e.message}`); } } }, '✕') : null);
@@ -1653,10 +1655,12 @@ function villageSummary(r) {
 function viewLoad() {
   const { results, problems } = app.pendingLoad;
   const saveBtn = h('button', { class: 'btn primary big' }, 'Save');
+  const saveWhy = h('p', { class: 'small muted save-why', role: 'status' });
   const refresh = () => {
     const n = results.filter((x) => x.include).length;
     saveBtn.disabled = n === 0;
-    saveBtn.textContent = n ? `Save ${n} run${n > 1 ? 's' : ''} and open` : 'Nothing selected';
+    saveBtn.textContent = n ? `Save ${n} run${n > 1 ? 's' : ''} and open` : 'Save';
+    saveWhy.textContent = n ? '' : 'Tick at least one run to save'; // a greyed button says why, in words (decision 0108)
   };
   saveBtn.addEventListener('click', async () => {
     saveBtn.disabled = true; saveBtn.textContent = 'Saving…';
@@ -1713,7 +1717,7 @@ function viewLoad() {
     h('div', { class: 'topbar' }, h('button', { class: 'link', onclick: () => { app.pendingLoad = null; location.hash = '#/'; } }, '‹ Runs'), h('h1', null, 'Check the sheet')),
     problems.length ? h('div', { class: 'banner warn' }, problems.join(' ')) : null,
     results.length ? cards : h('div', { class: 'banner bad' }, 'No delivery lists found in that PDF. Is it the “Delivery List by Sequence” report?'),
-    h('div', { class: 'stickybar' }, h('div', { class: 'inner' }, saveBtn))));
+    h('div', { class: 'stickybar' }, h('div', { class: 'inner' }, saveWhy, saveBtn))));
   refresh();
 }
 
@@ -2403,9 +2407,9 @@ async function viewRun(ids) {
     let picked = null;
     const choose = h('div', { class: 'menu-group', hidden: true });
     const draw = () => {
-      const words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
-      const hits = lines.filter((l) => words.every((w) => `${l.number} ${l.street}`.toLowerCase().includes(w))).slice(0, 8);
-      list.replaceChildren(...(words.length ? hits.map((l) => h('button', { class: `menu-item ${picked === l ? 'on' : ''}`, onclick: () => { picked = l; draw(); } }, addrText(l))) : []));
+      const words = q.value.trim();
+      const hits = words ? searchBy(lines, words, (l) => `${l.number} ${l.street}`, { rank: true }).slice(0, 8) : [];
+      list.replaceChildren(...(words ? hits.map((l) => h('button', { class: `menu-item ${picked === l ? 'on' : ''}`, onclick: () => { picked = l; draw(); } }, addrText(l))) : []));
       choose.hidden = !picked;
     };
     q.oninput = () => { picked = null; draw(); };
@@ -2562,7 +2566,8 @@ async function viewRun(ids) {
     tick();
 
     const q = S.query;
-    const match = (l) => !q || `${l.number} ${l.street} ${l.note || ''} ${l.pub}`.toLowerCase().includes(q);
+    const qMatch = makeMatcher(q);
+    const match = (l) => !q || qMatch(`${l.number} ${l.street} ${l.note || ''} ${l.pub}`) > 0;
     const visible = (l) => match(l) && !(S.todoOnly && isDone(l));
     const out = [];
     S.blocks = {};

@@ -35,3 +35,5 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 html.big .sc-what { font-size: 22px; }
 .sc a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+/* Reading width (decision 0108): lessons and notes read in lines of about 65 characters, with room between lines. Cards, buttons and tiles are not touched. */
+.sc-what, .sc-why, .sc-read { max-width: 65ch; line-height: 1.55; }

@@ -1127,3 +1127,8 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .part-miss { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 6px; }
 .part-miss-head { font-weight: 700; color: var(--warn); }
 .part-need { color: var(--warn); font-weight: 600; margin: 8px 0; }
+
+/* ===== Reading width (decision 0108): paragraphs of explanation are easy to read; never tiles, tables, buttons or the run screen ===== */
+.dz p.small.muted, .dz p.muted { max-width: 65ch; line-height: 1.55; }
+.dz-table p, .dz-polgrid p, .dz-actions p, .dz-filters p { max-width: none; line-height: inherit; }
+.save-why { margin: 0 0 6px; text-align: center; }

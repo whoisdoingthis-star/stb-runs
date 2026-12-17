@@ -33,6 +33,7 @@ async function leaflet() {
   return L;
 }
 
+import { matches } from './match.js';
 import { runComplete, isNewspaperPub, withDeadlineCounts, deadlineComplete, deadlineFinishedAt } from './rows.js';
 import { stanSays, tipOfDay, stbLogo } from './stan.js';
 import { IDEA_STATUS } from './stanchat.js';
@@ -554,7 +555,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     const since = CF.days ? new Date(Date.now() - Number(CF.days) * 864e5).toISOString().slice(0, 10) : '';
     const shown = R.filter((c) => (!CF.route || c.route === CF.route) && (!CF.status || c.status === CF.status) && (!CF.kind || c.kind === CF.kind)
       && (!since || (c.happened_on || c.reported_on) >= since)
-      && (!CF.q || `${c.number} ${c.street} ${c.notes || ''} ${c.delivered_by || ''}`.toLowerCase().includes(CF.q.toLowerCase())));
+      && (!CF.q || matches(`${c.number} ${c.street} ${c.notes || ''} ${c.delivered_by || ''}`, CF.q)));
     const sel = (key, opts, blank) => { const x = h('select', { onchange: (e) => { CF[key] = e.target.value; render(); } }, h('option', { value: '' }, blank), opts.map(([v, t]) => h('option', { value: v }, t))); x.value = CF[key]; return x; };
     const q = h('input', { type: 'search', placeholder: 'Address, driver or note', value: CF.q });
     q.addEventListener('input', () => { CF.q = q.value; clearTimeout(q.t); q.t = setTimeout(() => { render(); const s2 = body.querySelector('.dz-filters input[type=search]'); s2?.focus(); s2?.setSelectionRange(CF.q.length, CF.q.length); }, 250); });
@@ -1309,7 +1310,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     const statusOf = (a) => (!a.operating_location_id ? 'unassigned' : a.validated_at ? 'validated' : 'assigned');
     const shown = D.addresses.filter((a) => (!F.route || a.routes.includes(F.route))
       && (F.status === 'all' || statusOf(a) === F.status || (F.status === 'nogps' && a.gps_lat == null))
-      && (!F.q || `${a.number} ${a.street} ${a.notes || ''} ${a.operating_name || ''} ${a.service_name || ''}`.toLowerCase().includes(F.q.toLowerCase())));
+      && (!F.q || matches(`${a.number} ${a.street} ${a.notes || ''} ${a.operating_name || ''} ${a.service_name || ''}`, F.q)));
     const count = (st) => D.addresses.filter((a) => statusOf(a) === st).length;
 
     const routeSel = h('select', { onchange: (e) => { F.route = e.target.value; render(); } }, h('option', { value: '' }, 'All runs'), routes.map((r) => h('option', { value: r }, shortRoute(r))));
@@ -1449,6 +1450,9 @@ export async function viewDispatch(ctx, tab = 'overview') {
       h('aside', { class: 'dz-side dz-wide' }, current && ['group', 'op', 'svc'].includes(current.type) ? locationEditor(current) : h('p', { class: 'muted' }, 'Choose a location on the left, or add one.')));
   }
 
+  // A label above its input, never a placeholder alone (decision 0108); the placeholder is only an example.
+  function field(label, el) { return h('label', { class: 'field' }, h('span', null, label), el); }
+
   function locationEditor(cur) {
     const table = { group: 'location_groups', op: 'operating_locations', svc: 'service_locations' }[cur.type];
     const list = { group: D.groups, op: D.ops, svc: D.svcs }[cur.type];
@@ -1456,7 +1460,6 @@ export async function viewDispatch(ctx, tab = 'overview') {
     if (cur.id && !x) return h('p', { class: 'muted' }, 'Not found.');
     const parentHint = cur.parent;
     const f = {};
-    const field = (label, el) => h('label', { class: 'field' }, h('span', null, label), el);
     const sel = (opts, value, blank) => { const s = h('select', null, blank ? h('option', { value: '' }, blank) : null, opts.map(([v, t]) => h('option', { value: v }, t))); s.value = value ?? ''; return s; };
     f.name = h('input', { value: x.name || '', required: true });
     f.notes = h('textarea', { rows: 2 }, x.notes || '');
@@ -1560,12 +1563,14 @@ export async function viewDispatch(ctx, tab = 'overview') {
     const vFrom = h('input', { type: 'date', 'aria-label': 'Starts' }), vTo = h('input', { type: 'date', 'aria-label': 'Ends' });
     const show = () => {
       const k = kind.value;
-      from.hidden = !['not_before', 'time_window'].includes(k); to.hidden = k !== 'time_window';
-      speed.hidden = k !== 'speed_limit'; lat.hidden = lng.hidden = k !== 'entry_point';
+      fromF.hidden = !['not_before', 'time_window'].includes(k); toF.hidden = k !== 'time_window';
+      speedF.hidden = k !== 'speed_limit'; latF.hidden = lngF.hidden = k !== 'entry_point';
     };
+    const kindF = field('Kind of policy', kind), noteF = field('Details', note), fromF = field('From (time)', from), toF = field('To (time)', to);
+    const speedF = field('Speed limit (km/h)', speed), latF = field('Latitude', lat), lngF = field('Longitude', lng);
     kind.addEventListener('change', show); show();
     const form = h('details', { class: 'dz-polform' }, h('summary', null, '+ Add a policy'),
-      h('div', { class: 'dz-polgrid' }, kind, note, from, to, speed, lat, lng),
+      h('div', { class: 'dz-polgrid' }, kindF, noteF, fromF, toF, speedF, latF, lngF),
       h('div', { class: 'dz-days' }, h('span', { class: 'small muted' }, 'Days (none = every day): '), days),
       h('div', { class: 'dz-days' }, h('span', { class: 'small muted' }, 'Starts (blank = now): '), vFrom, h('span', { class: 'small muted' }, ' Ends (blank = no end): '), vTo),
       h('button', { class: 'btn small primary', onclick: () => act(async () => {
@@ -1652,7 +1657,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
         sb.from('helper_names').select('name').order('name').then(({ data }) => { box.replaceChildren(...((data || []).length ? data.map((r) => h('span', { class: 'chip' }, r.name, ' ', h('button', { class: 'link small danger', 'aria-label': `Remove ${r.name}`, onclick: () => act(async () => { const { error } = await sb.from('helper_names').delete().eq('name', r.name); if (error) throw error; }, `${r.name} removed.`) }, '✕'))) : [h('span', { class: 'small muted' }, 'None yet.')])); });
         return box; })(),
       h('h3', null, 'Add a person'),
-      h('div', { class: 'dz-polgrid' }, name, email, role, pw,
+      h('div', { class: 'dz-polgrid' }, field('Name', name), field('Email', email), field('Access', role), field('Temporary password', pw),
         h('button', { class: 'btn primary', onclick: () => act(() => adminCall({ action: 'add', name: name.value, email: email.value, role: role.value, password: pw.value }), `${name.value} added. Give them the password in person.`) }, 'Add')),
       h('p', { class: 'small muted' }, 'App only: runs, ticks and photos. App + Dispatch: also this dashboard. Driver or Helper (On the run): drivers take runs; helpers ride with a driver, folding and bagging and taking the passenger-side letterboxes. Stan’s day plan uses it. There must always be at least one dispatcher. Everyone can change their own password from the Runs page.'));
   }

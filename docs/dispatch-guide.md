@@ -149,6 +149,7 @@ Each can be limited to certain days (none ticked = every day) and to **dates** (
 
 ## People
 - **Access**: **App only** (runs, ticks, photos) or **App + Dispatch** (also this dashboard). Changes apply at their next screen.
+- **Searching** (here, on Complaints and in the app) forgives a slip: words in any order, capitals and punctuation ignored, **Rd** and **Road** (also St, Ave, Pl, Cres, Dr) the same, and one wrong letter in a word of five letters or more ("Luplou" finds Luplau). Every box in the Add a policy and Add a person forms has its name written above it.
 - **Add a person**: name (it shows on tiles they tick), email, access, and a temporary password you give them in person. They can change it from the Runs page (**Change password**).
 - **Set password**: give someone a new temporary password if they forget theirs.
 - **Switch off**: stops their access at once (their login and session too). Their past ticks and photos stay. **Switch on** restores it.

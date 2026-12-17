@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-17-easier-search', date: '2026-12-17', for: ['driver', 'helper', 'dispatcher'], title: 'Search forgives a slip',
+    what: 'Searching for an address now finds it even with words in a different order, “Rd” for Road, or one wrong letter, so “Luplou” still finds Luplau. When Save is grey it says why, and the forms in Dispatch have a name above every box.',
+    why: 'Mike’s idea: nobody should have to spell a street perfectly with cold hands, or guess why a button won’t press.',
+    say: "Searching is more forgiving now. Words in any order, Rd for Road, even one wrong letter, and I'll still find the address. And if a button is grey, it tells you why." },
   { id: '2026-12-17-part-delivered', date: '2026-12-17', for: ['driver', 'helper'], title: 'Only some papers went in? Say which',
     what: 'On a stop with two or more papers, tap Problem → Pick what was delivered. Tick what went in. Each one that didn’t needs a reason and where it goes: leave it, later today, tomorrow, or another driver today (they get a note). The stop keeps the time you ticked it.',
     why: 'Mike’s idea: a missing magazine shouldn’t make the stop look late, and it still needs to get there.',
