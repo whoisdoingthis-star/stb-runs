@@ -35,3 +35,5 @@
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 html.big .sc-what { font-size: 22px; }
 .sc a.btn { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+/* UIUX-39 (decision 0108): reading width. Lesson text and the page's own paragraphs, never the course tiles. */
+.sc-what, .sc-why, .sc > p, .sc-hello p { max-width: 65ch; line-height: 1.55; }

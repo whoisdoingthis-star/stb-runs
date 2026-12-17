@@ -97,7 +97,7 @@ Change who's working and send again, and the new plan replaces the old one and p
 
 ## Complaints
 - The **Overview** lists the complaints on today's sheet with a one-line summary: what happened and when ("Missed delivery on Sat 7 Nov"), the delivery record (who ticked it and when, with 📷 if there's a photo, or "Before the app"), and the customer's history ("2nd of 2 from this address · previous Fri 2 Oct").
-- The **Complaints** page is the full register: every complaint from every sheet, kept once. Filter by period, run, kind, status, or search an address, driver or note.
+- The **Complaints** page is the full register: every complaint from every sheet, kept once. Filter by period, run, kind, status, or search an address, driver or note. Every search box here forgives small slips: capitals, punctuation and spacing are ignored, words can come in any order, *rd*/*road* and the like match, and one wrong letter in a long word still finds it.
 - **Patterns** across the top: complaints by kind, by run, by who ticked the delivery, and **repeat addresses**.
 - Set each complaint's **status**: Open, Disputed (we delivered), Accepted (our miss), Closed, and add notes (e.g. "Photo sent to the owner on WhatsApp").
 - A pattern is a prompt to look closer, not proof: see [Business rules: complaints register](business-rules.md#complaints-register).
@@ -149,7 +149,7 @@ Each can be limited to certain days (none ticked = every day) and to **dates** (
 
 ## People
 - **Access**: **App only** (runs, ticks, photos) or **App + Dispatch** (also this dashboard). Changes apply at their next screen.
-- **Add a person**: name (it shows on tiles they tick), email, access, and a temporary password you give them in person. They can change it from the Runs page (**Change password**).
+- **Add a person** (each box has its label above it): name (it shows on tiles they tick), email, access, and a temporary password you give them in person. They can change it from the Runs page (**Change password**).
 - **Set password**: give someone a new temporary password if they forget theirs.
 - **Switch off**: stops their access at once (their login and session too). Their past ticks and photos stay. **Switch on** restores it.
 - There must always be at least one active dispatcher; the database refuses to remove the last one.
