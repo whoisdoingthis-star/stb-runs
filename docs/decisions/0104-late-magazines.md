@@ -24,6 +24,8 @@ The run sheets come from RouteSmart and are replaced whole whenever a sheet is r
 11. **One Special run collects the day's late papers**, per driver it's handed to: a later stop joins the Special run already out today (unclosed, same driver or none) instead of starting another (`mergeIntoRun`). Undoing one takes only its copies off (`takeOutOfRun`).
 
 ## Decisions made by the builder (for Mike to change if wrong)
+Alf accepted the three main ones for version 1 on 18 Dec 2026, after Mike handed the call to him: one magazine at a time, the dispatch board shows the sheet's own counts, and an open run doesn't update live. We'll look at them again once drivers have used it.
+
 - A paper held over from yesterday is only delivered or not at a stop; it isn't sent on again from the part-delivered sheet.
 - One magazine at a time (WD and TVG late on the same day = two late items). Each can go a different way.
 - A magazine rolled to tomorrow that is late again tomorrow is not offered again; tomorrow's own copies are.
