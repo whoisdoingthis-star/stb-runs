@@ -5,7 +5,7 @@ How to use the STB Runs app on a delivery morning. No tech needed.
 ## First time on a phone
 1. Open **whoisdoingthis-star.github.io/stb-runs** in Chrome (Android) or Safari (iPhone).
 2. Sign in with your email and password.
-3. Add it to your home screen: Chrome **⋮ → Add to Home screen / Install**; Safari **Share → Add to Home Screen**. The icon is **Stan** on yellow, his new look from 29 Nov (if you installed the app earlier, the old icon may stay until you remove the app from your home screen and add it again).
+3. Add it to your home screen: Chrome **⋮ → Add to Home screen / Install**; Safari **Share → Add to Home Screen**. The icon is **Stan's head on navy with a yellow ring** (since 16 Dec; before that Stan on yellow). If you installed the app earlier, the old icon may stay until you remove the app from your home screen and add it again.
 4. Allow location when it asks. It records where each delivery was made, which helps us put the run in a better order later.
 
 iPhone: links opened from Messages open in Safari, which keeps its own sign-in, so sign in once in Safari too.
@@ -73,8 +73,15 @@ Drivers only. The spare counts can be rough, but **the odometer must go in** bot
 2. **Your last delivery ends your shift.** When your last stop is ticked, you're put off duty by itself, and so are your helpers. You're then asked for the odometer and spares. If you close it, it comes back until it's done. The number can't be lower than the morning's.
 3. **No going off duty with stops still to do.** If you tap **Off duty** early, you must say **who is finishing them** (tap their name) or **why you can't carry on**. If you and someone else are sharing a run in two cars, the first to finish either hands over to the other, or stays on duty until the run's last stop is ticked.
 
+### The top of a run can fold up to save room
+**Mike is trying this first, on his own phone.** Everyone else still sees the top of the run as before. Once he's had a look it can be switched on for you too: **⚙ Settings → Slim header → On**.
+
+With it on, the top of a run is **one slim line**, like **Run 3 · 12/69 · GPS ok · My order**, so more stops fit on the screen. **Tap the line** to open everything that used to be there: the date, how many items, the finish time, the order switch and Stan's suggestions. It closes again by itself after 8 seconds, when you scroll, and when you tick a stop (or tap the run name to close it yourself).
+- **If something needs you, it stays on the line in orange**, even when it's folded: GPS lost, off or poor, ticks that haven't sent yet ("3 to send"), "Go on duty first", or an address Stan wants you to check for your current or next stop ("Stan: check 22 Marine Parade"). The odometer and location questions still pop up over the run as before.
+- **Stan's other suggestions** wait behind a small yellow badge with a 🔎 and a number. Tap the line or the badge to see them.
+
 ### Stan walks your run
-At the top of a run there's a little street with **Stan and his newspaper satchel**. Each time you tick a stop, the street moves along and he tosses a paper. By the end of the run he's walked the whole street. He only moves when you tick, and you can't tap him. Don't want him there? **⚙ Settings → Walking Stan → Hide**.
+At the top of a run there's a little street with **Stan and his newspaper satchel**, and he stays there even when the top is folded up. Each time you tick a stop, the street moves along and he tosses a paper. By the end of the run he's walked the whole street. He only moves when you tick, and you can't tap him. Don't want him there? **⚙ Settings → Walking Stan → Hide**.
 
 ### Sounds on a run
 - **Tick:** one soft note. Each tick is a step higher than the last, and it starts low again after a break, so a street of ticks sounds like you're getting somewhere.
@@ -157,6 +164,15 @@ If you do a run on the **paper sheet**, that's fine: Mike closes it in Dispatch 
 - The **magnifying glass** finds a number, street or note. **⋯** has everything else: To do only, your order or the sheet's, tiles, text, colours, text a link to the run, door codes, refresh, sheet checks, and (in red, at the bottom) putting the run back in sheet order or unticking everything.
 - Unit numbers read the way you'd say them: **12** with **Unit 2C** underneath, **87** with **Suite 1**.
 
+### Late magazines
+Sometimes a magazine isn't at the depot in time, or there aren't enough copies. On a run with a magazine on it, tap **Late mag** in the bottom bar (or **Problem → Magazine late** on one stop). Say why (not at the depot, came in after we left, not enough copies, other), pick the magazine, and choose:
+- **Deliver tomorrow**: it comes off today's tiles and turns up on the same run tomorrow, at its usual place, with an orange **LATE MAG** note saying "held over from" the day it missed.
+- **Special run later today**: it comes off this morning's tiles and becomes its own run, called **Special run**, on the Runs page. Open it and tick it like any other run. Each tile says which run it came from.
+
+On the morning it missed, a tile that still has a paper on it shows **LATE MAG** and where the magazine went; a tile that only had the magazine isn't shown. **Only some of the papers went in?** On a stop with two or more papers, tap **Problem → Pick what was delivered**. Tick the ones that went in. For each one that didn't, say why and what happens to it: leave it, later today, tomorrow, or another driver today (they get a note). Save only works once each has both. The stop keeps the time you ticked it.
+
+**Late mags…** next to the day on the Runs page does the same for all of that day's runs. Changed your mind? Open it again and tap **Undo** on the one you did (a dispatcher can undo any).
+
 ### Tile colours
 | Looks like | Means |
 |---|---|
@@ -173,7 +189,8 @@ If you do a run on the **paper sheet**, that's fine: Mike closes it in Dispatch 
 When a customer says they didn't get their paper but we delivered it, a photo settles it.
 - Complaint addresses, and any address we have asked to watch, have a **📷 Take photo** button on the tile.
 - For any other address, tick it, then tap the **camera** in the bottom bar.
-- The camera opens. The photo is stamped with the address, date, time and who delivered it, saved to the run, and the tile shows **📷 Photo taken**. Taking the photo also ticks the delivery.
+- The camera opens. The photo is stamped with the address, date, time and who delivered it, saved to the run, and the tile shows **📷 See photo**. Taking the photo also ticks the delivery.
+- **Want to look at a photo already taken?** Tap **📷 See photo** on the tile. The photos for that address open full screen, each with the date and time it was taken and who took it. Tap **Save photo** to keep it on your phone or laptop (on a phone you can also send it on WhatsApp). To take one more, tap **Add another photo**; just looking never adds anything.
 - Tap **Send (WhatsApp…)** and choose the run owner in WhatsApp.
 - **Took it with your phone's own camera, or forgot to tap the camera straight after ticking?** In the run, tap **⋯ → 📷 Add a photo to an address…**, type the number or street (e.g. *27 Luplau*), pick the address, then **Choose from my photos** (or **Take a photo now**). It's saved to that address and marked *added later*. A photo **chosen from the phone that took it** keeps the real time it was taken, and **if the stop isn't ticked yet, the delivery is recorded at that time** (handy if a phone dies mid-run and someone else takes the photos). Add it from the phone that took it: a picture sent through WhatsApp loses its time, so it's saved but ticks nothing, and the app tells you.
 - Tick **Ask for a photo at this address every delivery** to keep the camera button on that address every day, for everyone, until someone unticks it.

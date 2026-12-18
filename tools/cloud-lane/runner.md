@@ -18,6 +18,8 @@ Write the reason, in one or two plain sentences, to the file named in `HOLD_FILE
 
 ## Doing it
 - **Repository jobs** (you are on a branch called `bridge/<code>`): follow every rule in `CONTRIBUTING.md`, in the same commit: docs, changelog, decision record for each design decision **you** make (reserved numbers, if any, are in the job file; if you need one that isn't there, hold and say so: you can't reserve one from here), lessons, *What's new* card, the phones' version. Keep it small: build what was asked. Write tests. Run `npm run check` until it passes. You can't open the app in a browser: say what you couldn't see. Commit with a plain subject line (`git add -A && git commit`), ending the message with `Co-Authored-By: Claude <noreply@anthropic.com>`. **Do not push.**
+- **Workflow files** (`.github/workflows/`): the runner can't push a change to them, so it would hold your job and your work would only survive as a patch. If the job, done properly, needs one changed, hold and say so before you start.
+- **Base branch** ([decision 0105](../../docs/decisions/0105-lane-base-branch.md)): if the job file has a *Base branch* line, the runner has already cut your branch from that branch, so the earlier job's work is already here. Build on it. Don't try to fetch, check out or switch branches. If the earlier work you need isn't here, hold and say so.
 - **Web jobs:** read what's needed and answer. Change no files except the summary.
 - Stay inside your time and turns. If you run short, stop cleanly with what's done and say what's left.
 

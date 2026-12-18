@@ -4,8 +4,9 @@
 // Both keep a local copy of open runs and a queue of taps not yet sent,
 // so the app keeps working with no signal.
 
-import { lineRows, runRow, changeRecord, keptTicks } from './rows.js';
+import { lineRows, runRow, changeRecord, keptTicks, withDeadlineCounts } from './rows.js';
 import { seqTarget } from './sequence.js';
+import { applyLate, adjustSummary, specialRunLines, specialSummary, mergeIntoRun, takeOutOfRun } from './late.js';
 
 const LS = {
   get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
@@ -211,6 +212,10 @@ class Base {
   async myServerDuty() { return null; }
   /** Take on a duty change the server made for me, without sending it back. */
   adoptDuty(ev) { LS.set('stb.duty', [...this.myDuty(), { id: ev.id, user_name: ev.user_name, state: ev.state, source: ev.source || 'auto', device_time: ev.device_time }]); }
+  /** Late magazines (decision 0104) laid over loaded runs: held ones off, rolled-in ones on. The cached sheet is never changed. */
+  withLate(out, items) { return out.map((o) => ({ run: { ...o.run, summary: adjustSummary(o.run, items) }, lines: applyLate(o.run, o.lines, items) })); }
+  /** Late items that touch these delivery days (as the day missed or the day delivered). */
+  lateOn(items, dates) { const ds = new Set(dates); return items.filter((x) => !x.cancelled_at && (ds.has(x.from_date) || ds.has(x.to_date))); }
 }
 
 const HOLD_MS = 10000;
@@ -230,7 +235,8 @@ export class LocalStore extends Base {
   async signOut() {}
   runs() { return LS.get('stb.demo.runs', []); }
   async listRuns() {
-    return this.runs().map((r) => {
+    const late = await this.loadLate();
+    return this.runs().map((r) => ({ ...r, summary: adjustSummary(r, late) })).map((r) => {
       const st = statusFrom(this.cachedEvents(r.id));
       r.done = Object.values(st).filter((e) => e.done).length;
       r.lastTick = Object.values(st).filter((e) => e.done).map((e) => e.device_time).sort().pop() || null;
@@ -263,7 +269,44 @@ export class LocalStore extends Base {
   async loadRuns(ids) {
     const out = [];
     for (const id of ids) { const c = this.cachedRun(id); if (c) out.push(c); }
-    return out;
+    return this.withLate(out, await this.loadLate(out.map((o) => o.run.delivery_date)));
+  }
+  async loadLate(dates) { const all = LS.get('stb.late', []); return dates ? this.lateOn(all, dates) : all.filter((x) => !x.cancelled_at); }
+  /** Mark a magazine late (decision 0104). A special one also makes its Special run, with its tiles. */
+  async saveLate(item, { seqs = {}, appendTo = null } = {}) {
+    const x = { ...item, id: item.id || uuid() };
+    if (x.mode === 'special' && appendTo && this.cachedRun(appendTo)) {
+      const cur = this.cachedRun(appendTo); const m = mergeIntoRun(cur.lines, specialRunLines(x, appendTo, seqs));
+      const run = { ...cur.run, summary: specialSummary(m.lines, null, cur.run.summary?.forDriver), updated_at: new Date().toISOString() };
+      this.cacheRun(appendTo, { run, lines: m.lines }); LS.set('stb.demo.runs', this.runs().map((r) => (r.id === appendTo ? run : r)));
+      x.special_run_id = appendTo; x.special_route = run.route;
+      this.bc()?.postMessage({ type: 'run', run });
+    } else if (x.mode === 'special') {
+      const id = shortId(); const lines = specialRunLines(x, id, seqs);
+      const now = new Date().toISOString();
+      const row = { id, route: x.special_route, delivery_date: x.from_date, weekday_name: null, summary: specialSummary(lines, x.pub, x.hand_to), checks: [], warnings: [], key_report: null, source: 'special', created_at: now, updated_at: now, last_changes: null };
+      LS.set('stb.demo.runs', [...this.runs(), row]);
+      this.cacheRun(id, { run: row, lines });
+      x.special_run_id = id;
+      this.bc()?.postMessage({ type: 'run', run: row });
+    }
+    LS.set('stb.late', [...LS.get('stb.late', []), x]);
+    return x;
+  }
+  /** Undo a late item. Its Special run goes too, unless something on it has been ticked. */
+  async cancelLate(id) {
+    const all = LS.get('stb.late', []); const x = all.find((y) => y.id === id); if (!x) return { kept: false };
+    let kept = false;
+    const shared = x.special_run_id && all.some((y) => y.id !== id && !y.cancelled_at && y.special_run_id === x.special_run_id);
+    if (x.special_run_id && shared) {
+      const cur = this.cachedRun(x.special_run_id);
+      if (cur) { const t = takeOutOfRun(cur.lines, x); const lines = cur.lines.filter((l) => !t.remove.includes(l.line_key)).map((l) => t.update.find((u) => u.line_key === l.line_key) || l); this.cacheRun(x.special_run_id, { run: { ...cur.run, summary: specialSummary(lines, null, cur.run.summary?.forDriver) }, lines }); }
+    } else if (x.special_run_id) {
+      if (this.cachedEvents(x.special_run_id).length) kept = true;
+      else { LS.set('stb.demo.runs', this.runs().filter((r) => r.id !== x.special_run_id)); LS.del(`stb.run.${x.special_run_id}`); }
+    }
+    LS.set('stb.late', all.map((y) => (y.id === id ? { ...y, cancelled_at: new Date().toISOString(), cancelled_by: this.me?.name || 'Me' } : y)));
+    return { kept };
   }
   async loadEvents(ids) { return ids.flatMap((id) => this.cachedEvents(id)); }
   async loadSequences(routes) { return Object.fromEntries(routes.map((r) => [r, this.cachedSeq(r)])); }
@@ -307,6 +350,7 @@ export class LocalStore extends Base {
   async saveAccessCodes(route, codes) { LS.set(`stb.codes.${route}`, codes); }
   // Demo mode keeps a note that a photo was taken (the photo itself stays on the phone).
   async savePhoto(blob, meta) { LS.set('stb.demo.photos', [...LS.get('stb.demo.photos', []), { ...meta, taken_at: new Date().toISOString() }]); return null; }
+  async photoUrls() { return {}; } // demo mode keeps no photo files
   async loadPhotos(ids) { return LS.get('stb.demo.photos', []).filter((p) => ids.includes(p.run_id)); }
   async loadDestinations(keys) { return globalThis.__stbFakeDest ? globalThis.__stbFakeDest(keys) : {}; }
   // Demo mode has no routing; tests can hand in a route with window.__stbFakeRoute.
@@ -402,11 +446,13 @@ export class SupabaseStore extends Base {
       .select('id, route, delivery_date, weekday_name, summary, created_at, updated_at, source, last_changes, key_report, driver, closed_at, close_method')
       .order('delivery_date', { ascending: false }).order('route').limit(60);
     if (error) { const c = LS.get('stb.runlist', []); if (c.length) return c; throw error; }
+    const late = await this.loadLate();
+    data.forEach((r) => { r.summary = adjustSummary(r, late); });
     const ids = data.map((r) => r.id);
     if (ids.length) {
-      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by').in('run_id', ids);
+      const { data: st } = await this.sb.from('run_progress').select('run_id, done, not_delivered, last_tick, ticked_by, deadline_lines, deadline_done, deadline_last_tick').in('run_id', ids);
       const by = Object.fromEntries((st || []).map((x) => [x.run_id, x]));
-      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; });
+      data.forEach((r) => { r.done = by[r.id]?.done || 0; r.notDelivered = by[r.id]?.not_delivered || 0; r.lastTick = by[r.id]?.last_tick || null; r.tickedBy = by[r.id]?.ticked_by || ''; withDeadlineCounts(r, by[r.id]); });
     }
     LS.set('stb.runlist', data);
     return data;
@@ -465,16 +511,82 @@ export class SupabaseStore extends Base {
       if (e1 || e2) throw e1 || e2;
       const out = runs.map((run) => ({ run, lines: lines.filter((l) => l.run_id === run.id) }));
       out.forEach((o) => this.cacheRun(o.run.id, o));
-      return ids.map((id) => out.find((o) => o.run.id === id)).filter(Boolean);
+      const got = ids.map((id) => out.find((o) => o.run.id === id)).filter(Boolean);
+      return this.withLate(got, await this.loadLate(got.map((o) => o.run.delivery_date)));
     } catch (e) {
       const cached = ids.map((id) => this.cachedRun(id)).filter(Boolean);
-      if (cached.length) return cached;
+      if (cached.length) return this.withLate(cached, this.lateOn(LS.get('stb.late', []), cached.map((o) => o.run.delivery_date)));
       throw e;
     }
   }
+  /** Late magazines (decision 0104): live items for these days, or the last fortnight's when no days are given. Kept on the phone for no signal. */
+  async loadLate(dates) {
+    try {
+      let q = this.sb.from('late_items').select('*').is('cancelled_at', null);
+      if (dates?.length) { const ds = [...new Set(dates)].join(','); q = q.or(`from_date.in.(${ds}),to_date.in.(${ds})`); } else q = q.gte('to_date', new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10));
+      const { data, error } = await q.order('created_at');
+      if (error) throw error;
+      const keep = new Map(LS.get('stb.late', []).map((x) => [x.id, x]));
+      for (const x of data) keep.set(x.id, x);
+      LS.set('stb.late', [...keep.values()].filter((x) => x.to_date >= new Date(Date.now() - 14 * 864e5).toISOString().slice(0, 10)));
+      return data;
+    } catch {
+      const all = LS.get('stb.late', []);
+      return dates ? this.lateOn(all, dates) : all.filter((x) => !x.cancelled_at);
+    }
+  }
+  /** Mark a magazine late (decision 0104; dispatchers). A special one also makes its Special run, with its tiles. */
+  async saveLate(item, { seqs = {}, appendTo = null } = {}) {
+    const x = { ...item };
+    delete x.id;
+    if (x.mode === 'special' && appendTo) {
+      // One Special run collects the day's late papers: add to the one already out.
+      const [{ data: run, error: e1 }, { data: cur, error: e2 }] = await Promise.all([this.sb.from('runs').select('id, route, summary').eq('id', appendTo).single(), this.sb.from('run_lines').select('*').eq('run_id', appendTo)]);
+      if (e1 || e2) throw e1 || e2;
+      const m = mergeIntoRun(cur, specialRunLines(x, appendTo, seqs));
+      const { error: uErr } = await this.sb.from('run_lines').upsert(m.changed, { onConflict: 'run_id,line_key' });
+      if (uErr) throw uErr;
+      await this.sb.from('runs').update({ summary: specialSummary(m.lines, null, run.summary?.forDriver), updated_at: new Date().toISOString() }).eq('id', appendTo);
+      x.special_run_id = appendTo; x.special_route = run.route;
+    } else if (x.mode === 'special') {
+      const { data: run, error } = await this.sb.from('runs').insert({ route: x.special_route, delivery_date: x.from_date, summary: {}, checks: [], warnings: [], source: 'special', source_filename: `Late ${x.pub}` }).select('id').single();
+      if (error) throw error;
+      const lines = specialRunLines(x, run.id, seqs);
+      const { error: lErr } = await this.sb.from('run_lines').insert(lines);
+      if (lErr) { await this.sb.from('runs').delete().eq('id', run.id); throw lErr; }
+      x.special_run_id = run.id;
+      const { error: sErr } = await this.sb.from('runs').update({ summary: specialSummary(lines, x.pub, x.hand_to), updated_at: new Date().toISOString() }).eq('id', run.id);
+      if (sErr) throw sErr;
+    }
+    const { data, error } = await this.sb.from('late_items').insert({ from_date: x.from_date, to_date: x.to_date, pub: x.pub, mode: x.mode, routes: x.routes, lines: x.lines, special_route: x.special_route, special_run_id: x.special_run_id || null, note: x.note, reason: x.reason || null, hand_to: x.hand_to || null, created_by: this.me?.name || x.created_by }).select('*').single();
+    if (error) { if (x.special_run_id && !appendTo) await this.sb.from('runs').delete().eq('id', x.special_run_id); throw error; }
+    return data;
+  }
+  /** Undo a late item. Its Special run goes too, unless something on it has been ticked (then it stays, and says so). */
+  async cancelLate(id) {
+    const { data: x, error } = await this.sb.from('late_items').update({ cancelled_at: new Date().toISOString(), cancelled_by: this.me?.name || null }).eq('id', id).select('*').single();
+    if (error) throw error;
+    let kept = false;
+    const { count: others } = x.special_run_id ? await this.sb.from('late_items').select('id', { count: 'exact', head: true }).eq('special_run_id', x.special_run_id).is('cancelled_at', null) : { count: 0 };
+    if (x.special_run_id && others) {
+      // The Special run carries other late papers too: take just this one's copies off it.
+      const { data: cur } = await this.sb.from('run_lines').select('*').eq('run_id', x.special_run_id);
+      const t = takeOutOfRun(cur || [], x);
+      if (t.remove.length) await this.sb.from('run_lines').delete().eq('run_id', x.special_run_id).in('line_key', t.remove);
+      if (t.update.length) await this.sb.from('run_lines').upsert(t.update, { onConflict: 'run_id,line_key' });
+      const { data: left } = await this.sb.from('run_lines').select('*').eq('run_id', x.special_run_id);
+      const { data: run } = await this.sb.from('runs').select('summary').eq('id', x.special_run_id).single();
+      await this.sb.from('runs').update({ summary: specialSummary(left || [], null, run?.summary?.forDriver), updated_at: new Date().toISOString() }).eq('id', x.special_run_id);
+    } else if (x.special_run_id) {
+      const { count } = await this.sb.from('tap_events').select('id', { count: 'exact', head: true }).eq('run_id', x.special_run_id);
+      if (count) kept = true; else { const { error: dErr } = await this.sb.from('runs').delete().eq('id', x.special_run_id); if (dErr) kept = true; }
+    }
+    LS.set('stb.late', LS.get('stb.late', []).map((y) => (y.id === id ? x : y)));
+    return { kept };
+  }
   async loadEvents(ids) {
     try {
-      const { data, error } = await this.sb.from('tap_events')
+      const { data, error } = await this.sb.from('tap_events_current')
         .select('id, run_id, line_key, done, outcome, reason, qty_delivered, user_name, device_time, server_time, accuracy_m')
         .in('run_id', ids).order('device_time');
       if (error) throw error;
@@ -524,9 +636,17 @@ export class SupabaseStore extends Base {
     if (error) throw error;
     return path;
   }
+  /** Short-lived links to stored photos, so they can be looked at again. Returns { path: url }. */
+  async photoUrls(paths) {
+    if (!paths.length) return {};
+    try {
+      const { data } = await this.sb.storage.from('delivery-photos').createSignedUrls(paths, 3600);
+      return Object.fromEntries((data || []).filter((u) => u.signedUrl).map((u) => [u.path, u.signedUrl]));
+    } catch { return {}; }
+  }
   async loadPhotos(ids) {
     try {
-      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name').in('run_id', ids);
+      const { data, error } = await this.sb.from('photos').select('run_id, line_key, address_key, taken_at, user_name, path, added_later').in('run_id', ids);
       if (error) throw error;
       return data;
     } catch { return []; }
@@ -655,7 +775,7 @@ export class SupabaseStore extends Base {
     const ids = runs.map((r) => r.id); const ticks = [];
     for (let i = 0; i < ids.length; i += 20) {
       for (let page = 0; ; page += 1000) {
-        const rows = must(await this.sb.from('tap_events').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
+        const rows = must(await this.sb.from('tap_events_current').select('run_id, line_key, address_key, done, outcome, method, user_name, device_time, lat, lng, accuracy_m').in('run_id', ids.slice(i, i + 20)).order('device_time').range(page, page + 999));
         ticks.push(...rows); if (rows.length < 1000) break;
       }
     }

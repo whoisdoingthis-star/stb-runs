@@ -43,6 +43,7 @@ The first card on the Overview. Each run of the day shows where it stands agains
 - ⚠ **Not started: will be late**, or **Running late**, with the minutes and the finish time. That's when to ring the driver or warn the run owner.
 - ▶ **On track**, with the finish time.
 - ✓ **Done on time**, or **Done, 12 min late**.
+- Only the newspapers count: a run is done when its last Herald or Sunday Star-Times stop is ticked. Magazines ticked later in the day don't make it late ([decision 0106](decisions/0106-magazines-not-held-to-deadline.md)).
 
 It refreshes itself every minute while a run is under way. A run done on paper shows *Not started* until you close it. **Copy the morning summary** puts a few plain lines on the clipboard to paste into a message. **Deadlines…** changes the times and the public-holiday list (check it each year).
 

@@ -132,7 +132,7 @@ check('runs keep a sheet fingerprint', (await db.query(`select source_hash from 
 // ---- the app's sync sends exactly the tap columns the database has ----
 const tapCols = (await db.query(`select column_name from information_schema.columns where table_name='tap_events'`)).rows.map((r) => r.column_name);
 check('every field the app sends is a tap_events column', EVENT_COLUMNS.every((c) => tapCols.includes(c)));
-check('every tap_events column (bar user and server time) is sent by the app', tapCols.filter((c) => !['user_id', 'server_time'].includes(c)).every((c) => EVENT_COLUMNS.includes(c)));
+check('every tap_events column (bar user and server time, and replaces, set only on a dispatcher’s correction) is sent by the app', tapCols.filter((c) => !['user_id', 'server_time', 'replaces'].includes(c)).every((c) => EVENT_COLUMNS.includes(c)));
 
 // ---- closing a run in Dispatch ----
 await as('lisa@example.com');
@@ -153,6 +153,32 @@ check('reopening is in the dispatch history', (await db.query(`select count(*)::
 // ---- progress per run ----
 const rp = (await db.query(`select * from run_progress where run_id=$1`, [run2])).rows[0];
 check('run progress counts done stops in the database', rp && Number(rp.done) >= 1 && 'not_delivered' in rp && 'paper' in rp);
+{
+  // Magazines aren't held to the deadline (0106): an evening magazine tick doesn't move the papers' finish.
+  const mr = (await db.query(`insert into runs(route, delivery_date) values ('HOWICK13','2026-12-16') returning id`)).rows[0].id;
+  await db.query(`insert into run_lines(run_id,line_key,seq,block,street,number,pub,qty,address_key) values
+    ($1,'M|A|1|NZH',1,1,'A','1','NZH',1,'M|A|1'), ($1,'M|A|2|NZH+NHG',2,1,'A','2','NZH+NHG',1,'M|A|2'), ($1,'M|A|3|NHG',3,1,'A','3','NHG',1,'M|A|3')`, [mr]);
+  await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T16:40:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|2|NZH+NHG','M|A|2','HOWICK13',true,'2026-12-15T16:45:00Z',auth.uid()),
+    (gen_random_uuid(),$1,'M|A|3|NHG','M|A|3','HOWICK13',true,'2026-12-16T04:10:00Z',auth.uid())`, [mr]);
+  const mp = (await db.query(`select * from run_progress where run_id=$1`, [mr])).rows[0];
+  // A correction that replaces a tick made hours later away from the address (0107): the old tap is kept but no longer counts.
+  const late = (await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T19:42:00Z',auth.uid()) returning id`, [mr])).rows[0].id;
+  check('a late catch-up tick moves the papers’ finish', new Date((await db.query(`select deadline_last_tick from run_progress where run_id=$1`, [mr])).rows[0].deadline_last_tick).toISOString() === '2026-12-15T19:42:00.000Z');
+  await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id,method,reason,replaces) values
+    (gen_random_uuid(),$1,'M|A|1|NZH','M|A|1','HOWICK13',true,'2026-12-15T16:40:30Z',auth.uid(),'correction','test',$2)`, [mr, late]);
+  check('a correction that replaces it puts the finish back, and keeps the old tap (0107)', new Date((await db.query(`select deadline_last_tick from run_progress where run_id=$1`, [mr])).rows[0].deadline_last_tick).toISOString() === '2026-12-15T16:45:00.000Z'
+    && (await db.query(`select count(*)::int n from tap_events where id=$1`, [late])).rows[0].n === 1
+    && (await db.query(`select count(*)::int n from tap_events_current where id=$1`, [late])).rows[0].n === 0);
+  await as('lisa@example.com');
+  let hid = false; try { await db.query(`insert into tap_events(id,run_id,line_key,address_key,route,done,device_time,user_id,replaces) values (gen_random_uuid(),$1,'M|A|2|NZH+NHG','M|A|2','HOWICK13',true,now(),auth.uid(),$2)`, [mr, late]); hid = true; } catch {}
+  check('only a dispatcher’s correction can replace a tick', !hid);
+  await as('mike@example.com');
+  check('an evening magazine tick doesn’t count toward the deadline (0106)', Number(mp.deadline_lines) === 2 && Number(mp.deadline_done) === 2
+    && new Date(mp.deadline_last_tick).toISOString() === '2026-12-15T16:45:00.000Z' && new Date(mp.last_tick).toISOString() === '2026-12-16T04:10:00.000Z');
+}
 
 // ---- directions: the stop's GPS beats a learned letterbox position ----
 await db.query(`update operating_locations set lat=-36.9, lng=174.9 where id=$1`, [o]);
@@ -408,6 +434,73 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
     await db.query(`select bridge_pause(false)`);
     const audit = (await db.query(`select * from bridge_dispatch_audit()`)).rows;
     check('dispatch: the audit lists every dispatch with its tier, plan item and numbers', audit.length === 3 && audit.some((a) => a.numbers === '0098' && a.plan_ref === 'note 54dca7de'));
+    // ---- A base branch for a lane job (decision 0105) ----
+    check('base branch: one bridge_enqueue and one bridge_dispatch after the schema ran twice (no ambiguous calls)',
+      (await one(`select count(*)::int n from pg_proc where proname = 'bridge_enqueue'`)).n === 1 && (await one(`select count(*)::int n from pg_proc where proname = 'bridge_dispatch'`)).n === 1);
+    const b1 = (await one(`select bridge_dispatch('stan', 'Step two of the hub', 'Build step two on step one', 2, 'note 2697ece2', '{}', 'Alf', 45, 'bridge/AB12CD') r`)).r;
+    const bj = await one(`select code, base_branch from bridge_jobs where title = 'Step two of the hub'`);
+    check('base branch: bridge_dispatch keeps the base branch as its last argument, and says so', bj.base_branch === 'bridge/AB12CD' && /on bridge\/AB12CD/.test(b1));
+    await db.query(`select bridge_dispatch(p_build => 'ollie', p_title => 'Step three', p_request => 'Build step three', p_tier => 1, p_plan_ref => 'note 2697ece2', p_base_branch => 'claude/hub-step-2.v1')`);
+    check('base branch: named arguments work', (await one(`select base_branch from bridge_jobs where title = 'Step three'`)).base_branch === 'claude/hub-step-2.v1');
+    await db.query(`select bridge_dispatch('simon', 'No base', 'Count drafts again', 1, 'note 915bbc45')`);
+    check('base branch: old calls without it still work, and leave it empty', (await one(`select base_branch from bridge_jobs where title = 'No base'`)).base_branch === null);
+    const ec = (await one(`select bridge_enqueue('cloud:stb-runs', 'stack on a voice build', 'claude', 'chat', false, 'Mike', 45, 80, false, null, 'voice-build/0f8fad5b-d9cb-469f-a165-70867728950e') c`)).c;
+    check('base branch: bridge_enqueue takes it too, and blank means none', (await one(`select base_branch from bridge_jobs where code = $1`, [ec])).base_branch === 'voice-build/0f8fad5b-d9cb-469f-a165-70867728950e'
+      && (await one(`select base_branch from bridge_jobs where code = $1`, [(await one(`select bridge_enqueue('cloud:web', 'plain web job', p_base_branch => '  ') c`)).c])).base_branch === null);
+    let refused = 0; const badNames = ['main', 'bridge/AB12C', 'bridge/AB12CDE', 'bridge/../main', 'claude/..', 'claude/a..b', 'claude/-x', 'claude/a b', 'claude/a/b', 'refs/heads/main', '-bridge/AB12CD', 'claude/x.lock', 'voice-build/123', 'voice-build/0F8FAD5B-D9CB-469F-A165-70867728950E', 'claude/a;rm', 'claude/a\nb', 'claude/' + 'a'.repeat(100)];
+    for (const n of badNames) { try { await db.query(`select bridge_dispatch('stan', 'Bad base', 'x x x', 1, 'note x', '{}', 'Alf', 45, $1)`, [n]); } catch { refused++; } }
+    check(`base branch: names the lane won't use are refused by the database (${refused}/${badNames.length})`, refused === badNames.length);
+    let direct = false; try { await db.query(`update bridge_jobs set base_branch = 'bridge/../x' where code = $1`, [ec]); } catch { direct = true; }
+    check('base branch: the table refuses a bad name written directly', direct);
+    check('base branch: the claim hands the lane the base branch', (await one(`select base_branch from bridge_claim_build('stan', 'actions')`))?.base_branch === 'bridge/AB12CD');
+    check('base branch: the new functions are server only (lesson L-015)',
+      !(await one(`select has_function_privilege('authenticated', 'public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int,text)', 'execute') p`)).p
+      && !(await one(`select has_function_privilege('authenticated', 'public.bridge_dispatch(text,text,text,int,text,text[],text,int,text)', 'execute') p`)).p);
+    await db.exec(`delete from bridge_jobs where build is not null or code = '${ec}'; delete from bridge_jobs where target = 'cloud:web' and request = 'plain web job';`);
+    // ---- Codex jobs (recorded in the schema 17 Dec 2026, lesson L-023): laptop only, a target the laptop reported ----
+    const codexRefused = async (q) => { try { await db.query(q); return false; } catch { return true; } };
+    const oldInfo = (await one(`select info from bridge_devices where device = 'lap'`)).info;
+    await db.exec(`update bridge_devices set info = info - 'codex_targets' where device = 'lap'`);
+    check('codex: refused when no device has reported codex_targets', await codexRefused(`select bridge_enqueue('stb-runs', 'review the change', 'codex')`));
+    await db.exec(`update bridge_devices set info = info || '{"codex_targets": ["stb-runs"]}'::jsonb, last_seen = now() where device = 'lap'`);
+    const cx = (await one(`select bridge_enqueue('stb-runs', 'review the change', 'codex') c`)).c;
+    const cxj = await one(`select status, job_type, runs_on, base_branch, (select detail from bridge_job_log where job_id = bridge_jobs.id) detail from bridge_jobs where code = $1`, [cx]);
+    check('codex: a target the laptop reported is queued on the laptop, its log line carries [codex], and no base branch is stored null',
+      cxj.status === 'queued' && cxj.job_type === 'codex' && cxj.runs_on === 'laptop' && /^\[codex\] /.test(cxj.detail) && cxj.base_branch === null);
+    check('codex: an unknown target is refused', await codexRefused(`select bridge_enqueue('somewhere-else', 'review the change', 'codex')`));
+    check('codex: a job whose lane is not the laptop is refused', await codexRefused(`select bridge_enqueue('cloud:stb-runs', 'review the change', 'codex')`));
+    let noTarget = false; try { await db.query(`insert into bridge_jobs (job_type, request) values ('codex', 'no target here')`); } catch { noTarget = true; }
+    check('codex: a codex job with no target is refused by bridge_jobs_check', noTarget);
+    await db.exec(`delete from bridge_jobs where job_type = 'codex'`);
+    await db.query(`update bridge_devices set info = $1 where device = 'lap'`, [oldInfo]);
+    // The proposed SQL for Alf (supabase/proposed-for-alf): the dry runs change nothing; applied, rollback then apply
+    // come back to the schema's own state.
+    const prop = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch.sql', 'utf8');
+    const back = fs.readFileSync('supabase/proposed-for-alf/0105-lane-base-branch-rollback.sql', 'utf8');
+    // bridge_enqueue must be the same text in schema.sql and the proposed files, or the next file to re-create it
+    // overwrites changes made elsewhere (lesson L-023).
+    const enqueueDefs = (t) => (t.match(/create or replace function public\.bridge_enqueue\([\s\S]*?end \$\$;/g) || []).map((d) => d.replace(/\s+/g, ' '));
+    const schemaDefs = enqueueDefs(fs.readFileSync('sql/schema.sql', 'utf8'));
+    check('proposed SQL: bridge_enqueue in the 11-argument file is the same as the newest one in schema.sql',
+      enqueueDefs(prop).length === 1 && enqueueDefs(prop)[0] === schemaDefs[schemaDefs.length - 1]);
+    check('proposed SQL: bridge_enqueue in the rollback file is the same as the 10-argument one in schema.sql',
+      enqueueDefs(back).length === 1 && enqueueDefs(back)[0] === schemaDefs[schemaDefs.length - 2]);
+    check('proposed SQL: both proposed bridge_enqueue definitions keep the codex branch and tag', [prop, back].every((f) => /elsif p_job_type = 'codex'/.test(f) && /\[codex\] /.test(f)));
+    const apply = (f) => f.replace(/\nrollback;[^\n]*\n?$/i, '\ncommit;\n');
+    check('proposed SQL: both files end in a ROLLBACK dry run', /\nrollback;[^\n]*\n?$/i.test(prop) && /\nrollback;[^\n]*\n?$/i.test(back));
+    await db.exec(back);
+    check('proposed SQL: the rollback dry run changes nothing', (await one(`select count(*)::int n from information_schema.columns where table_name = 'bridge_jobs' and column_name = 'base_branch'`)).n === 1);
+    await db.exec(apply(back));
+    const sig = async (fn) => (await one(`select pronargs::int n from pg_proc where proname = $1`, [fn])).n;
+    check('proposed SQL: the rollback puts back the 10- and 8-argument functions and removes the column',
+      await sig('bridge_enqueue') === 10 && await sig('bridge_dispatch') === 8
+      && (await one(`select count(*)::int n from information_schema.columns where table_name = 'bridge_jobs' and column_name = 'base_branch'`)).n === 0);
+    await db.exec(prop);
+    check('proposed SQL: the dry run changes nothing', await sig('bridge_enqueue') === 10);
+    await db.exec(apply(prop));
+    check('proposed SQL: applied, it gives the 11- and 9-argument functions and the column back',
+      await sig('bridge_enqueue') === 11 && await sig('bridge_dispatch') === 9 && (await one(`select bridge_enqueue('cloud:web', 'after the apply') c`)).c.length === 6);
+    await db.exec(`delete from bridge_jobs where request = 'after the apply'`);
     await db.exec(`delete from bridge_jobs where build is not null`);
   }
   // ---- Phase 5: tidy-up and weighting (decision 0077) ----
@@ -525,3 +618,29 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('a tick undone afterwards doesn’t start the run’s clock (Zaph’s idea, 0075)', !rt || new Date(rt.first_tick) > new Date('2026-01-01T03:00:05Z'));
   await db.exec(`set role authenticated;`);
 }
+// ---- Late magazines (decision 0104) ----
+{
+  await db.exec(`reset role;`);
+  const sp = (await db.query(`insert into runs(route, delivery_date, source) values ('SPECIAL1','2026-12-14','special') returning id`)).rows[0].id;
+  await db.query(`insert into run_lines(run_id,line_key,seq,block,street,number,pub,qty,address_key) values ($1,'LATE|ROAD|1',1,1,'ROAD','1','WD',1,'LATE|ROAD|1')`, [sp]);
+  check('a Special run’s addresses don’t join the address register under SPECIAL (0104)', (await db.query(`select count(*)::int n from addresses where address_key = 'LATE|ROAD|1'`)).rows[0].n === 0);
+  await db.exec(`set role authenticated;`);
+  await as('mike@example.com');
+  await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,lines,created_by) values ('2026-12-14','2026-12-15','WD','next_day','{HOWICK06}','[]','Mike')`);
+  let bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-17','WD','next_day','{HOWICK06}','Mike')`); } catch { bad = true; }
+  check('a dispatcher marks a magazine late; next day means the next day (0104)', bad && (await db.query(`select count(*)::int n from late_items`)).rows[0].n === 1);
+  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,created_by) values ('2026-12-14','2026-12-14','WD','special','{HOWICK06}','Mike')`); } catch { bad = true; }
+  check('a same-day late item must name its Special run', bad);
+  await as('lisa@example.com');
+  await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,reason,created_by) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK08}','short','Lisa')`);
+  check('anyone on the list can mark a magazine late from their run, with a reason code (Mike 16 Dec)', (await db.query(`select count(*)::int n from late_items where created_by = 'Lisa'`)).rows[0].n === 1);
+  bad = false; try { await db.query(`insert into late_items(from_date,to_date,pub,mode,routes,reason) values ('2026-12-14','2026-12-15','TVG','next_day','{HOWICK08}','lost')`); } catch { bad = true; }
+  check('only the known reason codes', bad);
+  await db.query(`update late_items set cancelled_at = now() where pub = 'TVG'`);
+  check('you can undo your own', (await db.query(`select count(*)::int n from late_items where pub = 'TVG' and cancelled_at is not null`)).rows[0].n === 1);
+  await db.query(`update late_items set cancelled_at = now() where pub = 'WD'`);
+  await as('mike@example.com');
+  check('a driver can’t undo someone else’s (a dispatcher can)', (await db.query(`select count(*)::int n from late_items where pub = 'WD' and cancelled_at is null`)).rows[0].n === 1);
+  await as('mike@example.com');
+}
+

@@ -99,8 +99,17 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0093 | [Alf can sign off held voice builds on Mike's behalf](0093-alf-signs-off-voice-builds.md) | 2026-12-11 | Accepted |
 | 0094 | [Lane builders can merge branches, and Alf keeps the cloud lane running](0094-lane-builders-merge-alf-keeps-lane-running.md) | 2026-12-15 | Accepted |
 | 0095 | [Supabase starts the bridge's cloud lane when a job is ready](0095-lane-started-by-events.md) | 2026-12-15 | Accepted |
+| 0098 | [The run header folds to one slim line, with Stan still walking, shown to Mike first](0098-run-header-folds-to-a-slim-line.md) | 2026-12-15 | Accepted |
 | 0096 | [Simon's lane check runs his build as CommonJS](0096-simon-build-runs-as-commonjs.md) | 2026-12-15 | Accepted |
 | 0100 | [Cover runs, step 1: the record and the sums](0100-cover-runs.md) | 2026-12-16 | Accepted |
+| 0103 | [Codex pictures of Stan on empty Runs screens, and a new home-screen icon](0103-codex-pictures-of-stan.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
+| 0104 | [Late magazines roll to the next day or go on a Special run](0104-late-magazines.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
+| 0105 | [A lane job can name a base branch, and the lane builds it on that branch](0105-lane-base-branch.md) | 2026-12-16 | Accepted. Its SQL files were corrected by [0109](0109-0105-sql-keeps-the-codex-rule.md) before anything was applied |
+| 0106 | [Magazines aren't held to the morning deadline](0106-magazines-not-held-to-deadline.md) | 2026-12-16 | Accepted |
+| 0099 | [Tapping a tile's photo shows the photos already taken](0099-tap-a-photo-to-see-it.md) | 2026-12-16 | Accepted |
+| 0107 | [A correction can replace a catch-up tick made away from the address](0107-corrections-replace-a-catch-up-tick.md) | 2026-12-16 | Accepted |
+| 0108 | [Five UI/UX standards adopted from the 39-tip review](0108-ux-39-tips-review.md) | 2026-12-17 | Accepted |
+| 0109 | [The 0105 database files keep the live Codex rule](0109-0105-sql-keeps-the-codex-rule.md) | 2026-12-17 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

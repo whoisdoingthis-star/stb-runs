@@ -147,6 +147,15 @@ button { cursor: pointer; }
 .flag.start { background: var(--info-bg); color: var(--info); }
 .flag.complaint, .flag.stop { background: var(--bad-bg); color: var(--bad); }
 .flag.weekday, .flag.unrouted { background: var(--warn-bg); color: var(--warn); }
+/* Late magazines (decision 0104) */
+.flag.late { background: var(--warn-bg); color: var(--warn); }
+.late-list { margin: 0 2px 8px; display: grid; gap: 4px; }
+.late-row { font-size: 14px; color: var(--warn); background: var(--warn-bg); border-radius: 8px; padding: 6px 10px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.late-runs { display: grid; gap: 6px; margin: 10px 0 14px; }
+.late-run { display: flex; align-items: center; gap: 8px; font-size: 16px; min-height: 40px; }
+.late-run input { width: 22px; height: 22px; }
+.late-form .btn.big { width: 100%; }
+.late-done { margin-top: 14px; display: grid; gap: 6px; }
 .finished { text-align: center; padding: 30px 10px; color: var(--done); font-weight: 700; font-size: 18px; }
 
 /* ---------- toast ---------- */
@@ -312,6 +321,12 @@ html.big .street h2 { font-size: 24px; padding: 12px 14px; }
 html.big .cam { font-size: 18px; padding: 10px 14px; }
 html.big .tile.done .cam.has { background: #fff; color: #15803d; }
 .photo-sheet { max-height: 92vh; overflow: auto; }
+.photo-viewer .photo-sheet { width: 100%; max-width: 720px; max-height: 100vh; }
+.photo-fig { margin: 8px 0 16px; }
+.photo-full { display: block; width: 100%; max-height: 70vh; object-fit: contain; background: #000; border-radius: 10px; }
+.photo-fig figcaption { margin: 6px 0; font-weight: 800; font-size: 16px; }
+.photo-fig .btn { display: block; text-align: center; text-decoration: none; }
+.photo-missing { padding: 24px 12px; background: var(--panel, var(--bg)); border-radius: 10px; text-align: center; }
 .photo-preview { display: block; width: 100%; max-height: 45vh; object-fit: contain; background: #000; border-radius: 10px; margin: 8px 0; }
 #toast button + button { margin-left: 0; }
 
@@ -754,6 +769,11 @@ html.big .da-ctl .da-stan { font-size: 17px; }
 .stan-says p { margin: 0; }
 .empty .stan-says, .finished .stan-says { justify-content: center; text-align: left; }
 .dz-tip .stan-says { align-items: flex-start; }
+/* Big still pictures of Stan on empty screens (decision 0103): picture above the words, centred. */
+.stan-scene { flex-direction: column; gap: 6px; }
+.empty .stan-scene { text-align: center; }
+.stan-scene-pic { display: block; width: min(300px, 72vw); height: auto; }
+html.big .stan-scene-pic { width: min(380px, 86vw); }
 html.big .stan-says .stan { --stan: 72px !important; }
 .duty-eta { font-weight: 800; font-size: var(--t-l); }
 /* The progress row never widens the page: the time drops to its own line when it's long (finish time). */
@@ -1101,3 +1121,17 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .bags-tip { margin: 6px 0; }
 .news-idea { margin: 4px 0 8px; font-weight: 600; }
 .check-more { margin-top: 6px; }
+
+/* ===== The run header folds to one slim line (decision 0098); only when the "Slim header" setting is on ===== */
+.rh-slim { display: none; flex: 1; min-width: 0; align-items: center; gap: 8px; min-height: 44px; padding: 2px 6px; border: 0; background: transparent; color: var(--ink); text-align: left; font: inherit; font-size: 15px; font-weight: 700; line-height: 1.2; }
+.rh-slim-txt { min-width: 0; white-space: normal; overflow-wrap: anywhere; }   /* wraps, never cut off: an alert at the end must stay readable */
+.rh-slim.alert .rh-slim-txt { color: var(--warn); }
+.rh-slim-badge { flex: none; border-radius: 999px; padding: 2px 8px; background: #ffc400; color: #1b1b1b; font-size: 13px; font-weight: 800; }
+.rh.slim .rh-slim { display: flex; }
+.rh.slim .rh-title, .rh.slim .rh-prog, .rh.slim .rh-fold { display: none; }
+.rh.slim + .check-slot { display: none; }   /* Stan's suggestions wait behind the line and badge until the header is opened */
+.seg.late-reasons { display: grid; grid-template-columns: 1fr 1fr; }
+.seg.late-reasons button { white-space: normal; min-height: 44px; }
+.part-miss { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 6px; }
+.part-miss-head { font-weight: 700; color: var(--warn); }
+.part-need { color: var(--warn); font-weight: 600; margin: 8px 0; }

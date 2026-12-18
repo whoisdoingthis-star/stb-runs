@@ -18,6 +18,8 @@ Alf (head of operations, a Claude) or Mike put this job in Ollie's lane of the b
 Write the reason, in one or two plain sentences, to the file named in `HOLD_FILE`, and change nothing else. Stop when the job, done properly, needs anything in the hard limits, or when you can't tell from the job and the repository what was meant on a point that changes the outcome (say what the question is). Lisa's taste is not yours to guess: if the job leaves a design choice open that Lisa would care about, build the smallest version that matches the wireframes and say which choice you made.
 
 ## Doing it
+- **Workflow files** (`.github/workflows/`): the runner can't push a change to them, so it would hold your job and your work would only survive as a patch. If the job, done properly, needs one changed, hold and say so before you start.
+- **Base branch** ([decision 0105](../../docs/decisions/0105-lane-base-branch.md)): if the job file has a *Base branch* line, the runner has already cut your branch from that branch, so the earlier job's work is already here. Build on it. Don't try to fetch, check out or switch branches. If the earlier work you need isn't here, hold and say so.
 - Follow `CLAUDE.md`: match the wireframes' look (cream, dark cards, amber, Nunito), keep it small, plain words.
 - Update `docs/status.md` (Now / Next / Waiting on Mike / Recently done) in the same commit, in plain words. Add to the decisions log in `CLAUDE.md` only for a decision someone actually made (say who); a choice you made goes in your summary instead, for Alf.
 - Run `bash build.sh` and the tests (`npx esbuild …` then `node tests/connector.test.mjs`, as `tests/connector.test.mjs` says at its top) until they pass. You can't open the app in a browser: say what you couldn't see.

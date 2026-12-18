@@ -88,6 +88,14 @@ Some customers report non-delivery when the paper was delivered. Practice: photo
 - Later: **smart sequencing** that learns each driver's preferred order from when and where they tick ([roadmap](roadmap.md)). (Mike, 9 Nov 2026)
 - GPS on each tap is for working out a better order later, **not** proof of delivery. (Mike, 7 Nov 2026)
 
+## Late magazines (Mike, 16 Dec 2026)
+A magazine that misses the normal cutoff is delivered one of two ways, chosen by a dispatcher for each magazine and the runs it came on ([decision 0104](decisions/0104-late-magazines.md)):
+- **Next day:** it drops into the same run the next day, at its address's usual place (on the address's tile if it is on that day's sheet, marked *held over*; otherwise a tile of its own placed with its street).
+- **Special run:** later the same day, as a run of its own (**Special run**) that can take that magazine from any or all of the day's runs, run by run in the usual order.
+- **Who:** a driver does it directly from the run (its own **Late mag** button, or **Problem → Magazine late** on a stop), with a reason code: not at the depot, came in after we left, not enough copies, other. Whole run or just one stop. Undo: whoever did it, or a dispatcher. (Mike, 16 Dec 2026)
+- **Part of a stop delivered** (Mike, 17 Dec 2026): on a tile with several papers, **Problem → Pick what was delivered**. Every paper not delivered needs a reason and what happens to it: leave it, later today, tomorrow, or another driver today (any paper, not just magazines). The stop keeps the time of its tick, so a missed magazine never changes the delivery time. A paper sent on leaves the tile; one left undelivered makes the stop short. — `js/late.js` `partDelivery`
+- Either way it comes off that morning's tiles, with a **LATE MAG** note saying where it went; a tile left with nothing on it is not shown. "Magazine" = anything but the Herald and the Sunday Star-Times. The sheet itself is never changed, so a sheet read again keeps the change. Undo puts it back. — `js/late.js`, `late_items`
+
 ## Run sheets every evening (Mike, 11 Dec 2026)
 Stan tries to get tomorrow's run sheets every 15 minutes from 7:05pm until all five runs are in, and keeps retrying until 5am. If they still aren't in at 9:30pm, Mike is told (a notice on Stan's board, and an email from GitHub); if they land later, Stan says all clear. — `run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md)
 
@@ -148,6 +156,8 @@ A Navigate for several stops at once (Google Maps waypoints) and our own floatin
 ## Deadlines and the morning watch (Mike, 13 Nov 2026)
 - **Runs must be finished by 6:00 am Monday to Friday, and 7:00 am on weekends and public holidays.** The times and the holiday list are set in Dispatch. ([decision 0028](decisions/0028-morning-watch.md))
 - A run is *running late* when its finish estimate is past the deadline; *not started: will be late* when it hasn't begun and can no longer finish in time. Both say by how many minutes.
+- **A stop ticked hours later, away from the address, can be corrected to when it was delivered** (Mike, 16 Dec 2026), only when the tick's GPS shows it wasn't made at the door. A dispatcher's correction replaces that tick; the tick is kept. ([decision 0107](decisions/0107-corrections-replace-a-catch-up-tick.md))
+- **Only newspapers are held to the deadline; magazines aren't** (Mike, 16 Dec 2026). A stop counts when its publication includes the Herald or the Sunday Star-Times (NZH, NZHR, SST, SSTR, or a combination like NZH+NHG). A run is done for the deadline at its last newspaper tick, so magazines ticked later in the day don't make it late, and a delivered magazine counts as on time in DIFOT. ([decision 0106](decisions/0106-magazines-not-held-to-deadline.md)) — `public.is_newspaper_pub`, `js/rows.js` `deadlineFinishedAt`
 - **New starts** get a photo on their first day (the app asks), like complaint addresses.
 
 ## Delivery report (Mike, 13 Nov 2026)

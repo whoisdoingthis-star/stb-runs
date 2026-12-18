@@ -113,12 +113,21 @@ do $$ begin
   end if;
 end $$;
 
+-- Corrections that replace a tick (decisions 0037, 0107): a dispatcher's correction record can name the tap it
+-- replaces, e.g. a stop ticked hours later away from the address, corrected to when the paper went out. The
+-- replaced tap is kept, never rewritten; tap_events_current leaves it out, and everything that reads ticks uses it.
+alter table public.tap_events add column if not exists replaces uuid;
+create index if not exists tap_events_replaces_idx on public.tap_events (replaces) where replaces is not null;
+create or replace view public.tap_events_current with (security_invoker = true) as
+select t.* from public.tap_events t
+where not exists (select 1 from public.tap_events c where c.replaces = t.id);
+
 -- Current state of each line: its latest tap.
 create or replace view public.line_status with (security_invoker = true) as
 select distinct on (run_id, line_key)
   run_id, line_key, done, user_name, device_time, lat, lng, accuracy_m,
   coalesce(outcome, case when done then 'delivered' else 'undone' end) as outcome, reason, qty_delivered, method
-from public.tap_events
+from public.tap_events_current
 order by run_id, line_key, device_time desc, server_time desc;
 
 
@@ -132,7 +141,7 @@ order by run_id, line_key, device_time desc, server_time desc;
 create or replace view public.address_positions with (security_invoker = true) as
 with good as (
   select address_key, lat, lng, accuracy_m, device_time
-  from public.tap_events
+  from public.tap_events_current
   where done and lat is not null and accuracy_m <= 40 and method is null and coalesce(outcome, 'delivered') <> 'futile'
 ), mid as (
   select address_key,
@@ -523,7 +532,7 @@ language plpgsql security definer set search_path = public as $$
 begin
   insert into public.addresses as a (address_key, area, street, number, routes, first_seen, last_seen, last_run_id)
   select new.address_key, split_part(new.address_key, '|', 1), new.street, new.number, array[r.route], r.delivery_date, r.delivery_date, r.id
-  from public.runs r where r.id = new.run_id
+  from public.runs r where r.id = new.run_id and r.route not like 'SPECIAL%'   -- a Special run (late magazines, 0104) is not where an address lives
   on conflict (address_key) do update set
     street      = excluded.street,
     number      = excluded.number,
@@ -544,6 +553,7 @@ select distinct on (l.address_key) l.address_key, split_part(l.address_key, '|',
        (select min(r2.delivery_date) from public.run_lines l2 join public.runs r2 on r2.id = l2.run_id where l2.address_key = l.address_key),
        r.delivery_date, r.id
 from public.run_lines l join public.runs r on r.id = l.run_id
+where r.route not like 'SPECIAL%'
 order by l.address_key, r.delivery_date desc
 on conflict (address_key) do nothing;
 
@@ -670,7 +680,7 @@ from public.complaints c
 left join lateral (
   select t.user_name, t.device_time, t.done, t.accuracy_m,
          coalesce(t.outcome, case when t.done then 'delivered' else 'undone' end) as outcome, t.reason, t.method
-  from public.tap_events t join public.runs r on r.id = t.run_id
+  from public.tap_events_current t join public.runs r on r.id = t.run_id
   where t.address_key = c.address_key and r.delivery_date = c.happened_on
   order by t.device_time desc limit 1
 ) d on true;
@@ -834,20 +844,36 @@ create trigger runs_close_guard before update on public.runs
 -- a delivery recorded afterwards at the time read from the delivery photo (decision 0030).
 drop policy if exists tap_events_add on public.tap_events;
 create policy tap_events_add on public.tap_events for insert to authenticated
-  with check (public.is_member() and user_id = auth.uid() and (method is null or method = 'photo' or public.is_dispatcher()));
+  with check (public.is_member() and user_id = auth.uid() and (method is null or method = 'photo' or public.is_dispatcher())
+              and (replaces is null or (method = 'correction' and public.is_dispatcher())));
 
 -- ---- Progress per run, counted in the database (the app used to count from up to 1000 tick
 -- rows, which undercounts once there are weeks of runs). A run is complete when it is closed
 -- in Dispatch or every stop is dealt with; complete runs move to History (docs/business-rules.md#current-and-history).
+-- Newspapers are held to the morning deadline; magazines are not (Mike, 16 Dec 2026,
+-- docs/decisions/0106-magazines-not-held-to-deadline.md). A line is a newspaper line when any
+-- part of its pub (e.g. 'NZH+NHG') is the Herald or the Sunday Star-Times, retail or not.
+create or replace function public.is_newspaper_pub(p text) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p ~ '(^|\+)(NZH|NZHR|SST|SSTR)(\+|$)', false)
+$$;
+
+-- deadline_*: the same counts for newspaper lines only, so Morning watch and the notice board
+-- judge the deadline on the papers and a magazine ticked in the evening doesn't make a run late.
 create or replace view public.run_progress with (security_invoker = true) as
-select run_id,
-       count(*) filter (where done)                         as done,
-       count(*) filter (where done and outcome = 'futile')  as not_delivered,
-       count(*) filter (where done and method = 'paper')    as paper,
-       max(device_time) filter (where done)                 as last_tick,
-       string_agg(distinct user_name, ', ') filter (where done) as ticked_by
-from public.line_status
-group by run_id;
+select s.run_id,
+       count(*) filter (where s.done)                          as done,
+       count(*) filter (where s.done and s.outcome = 'futile') as not_delivered,
+       count(*) filter (where s.done and s.method = 'paper')   as paper,
+       max(s.device_time) filter (where s.done)                as last_tick,
+       string_agg(distinct s.user_name, ', ') filter (where s.done) as ticked_by,
+       (select count(*) from public.run_lines n
+         where n.run_id = s.run_id and public.is_newspaper_pub(n.pub)) as deadline_lines,
+       count(*) filter (where s.done and public.is_newspaper_pub(l.pub)) as deadline_done,
+       max(s.device_time) filter (where s.done and public.is_newspaper_pub(l.pub)) as deadline_last_tick
+from public.line_status s
+left join public.run_lines l on l.run_id = s.run_id and l.line_key = s.line_key
+group by s.run_id;
 
 -- ---- Where to send Google Maps for each address (docs/business-rules.md#directions):
 -- the stop set in Dispatch (where the vehicle parks: villages, buildings) first, then the
@@ -1005,9 +1031,9 @@ exception when undefined_object then null; end $$;
 -- A tick undone afterwards (same stop, later untick) doesn't count (Zaph's idea, 17 Nov 2026; decision 0075).
 create or replace view public.run_times with (security_invoker = true) as
 select t.run_id, min(t.device_time) as first_tick, max(t.device_time) as last_tick, count(*)::int as ticks
-from public.tap_events t
+from public.tap_events_current t
 where t.done and t.method is distinct from 'paper'
-  and not exists (select 1 from public.tap_events u where u.run_id = t.run_id and u.line_key = t.line_key and not u.done and u.device_time >= t.device_time)
+  and not exists (select 1 from public.tap_events_current u where u.run_id = t.run_id and u.line_key = t.line_key and not u.done and u.device_time >= t.device_time)
 group by t.run_id;
 
 -- ---- Stan's Paper Run (Mike, 14 Nov 2026; docs/decisions/0034-stans-paper-run.md) ----
@@ -2223,6 +2249,13 @@ returns text language sql immutable as $$
   select case when p_target = 'cloud' or p_target like 'cloud:%' then 'cloud' else 'laptop' end;
 $$;
 
+-- Codex jobs (added straight in the database on 16 Dec 2026, recorded here 17 Dec 2026; lesson L-023). The file changes
+-- a check the way it does elsewhere: drop it by name, add it again. A codex job needs a target, like a claude job.
+alter table public.bridge_jobs drop constraint if exists bridge_jobs_job_type_check;
+alter table public.bridge_jobs add constraint bridge_jobs_job_type_check check (job_type in ('ping', 'claude', 'codex'));
+alter table public.bridge_jobs drop constraint if exists bridge_jobs_check;
+alter table public.bridge_jobs add constraint bridge_jobs_check check (job_type not in ('claude', 'codex') or target is not null);
+
 -- Sessions: the lane comes from the target (cloud:… is the cloud). Same arguments as before.
 create or replace function public.bridge_enqueue(
   p_target text, p_request text, p_job_type text default 'claude', p_source text default 'chat',
@@ -2242,6 +2275,12 @@ begin
     if known is not null and not known ? p_target then
       raise exception 'Unknown target %. Known targets: %', p_target, known;
     end if;
+  elsif p_job_type = 'codex' then
+    if lane <> 'laptop' then raise exception 'Codex jobs run on the laptop only'; end if;
+    select info->'codex_targets' into known from public.bridge_devices
+     where device <> 'cloud' and info ? 'codex_targets' order by last_seen desc nulls last limit 1;
+    if known is null then raise exception 'The laptop has not reported any Codex targets yet'; end if;
+    if not known ? p_target then raise exception 'Unknown Codex target %. Known: %', p_target, known; end if;
   end if;
   if p_big and p_estimate_minutes is null then raise exception 'A big build needs p_estimate_minutes'; end if;
   insert into public.bridge_jobs (job_type, target, request, requested_by, source, status, max_minutes, max_turns, big, estimate_minutes, runs_on)
@@ -2252,6 +2291,7 @@ begin
   returning * into j;
   insert into public.bridge_job_log (job_id, actor, event, detail)
   values (j.id, p_source, j.status, case when lane = 'cloud' then '[cloud] ' else '' end
+          || case when p_job_type = 'codex' then '[codex] ' else '' end
           || case when p_big then 'big build, about ' || p_estimate_minutes || ' min: ' else '' end || left(p_request, 300));
   return j.code;
 end $$;
@@ -3038,3 +3078,176 @@ do $$ begin
 end $$;
 create index if not exists runs_cover_idx on public.runs (cover_id) where cover_id is not null;
 create index if not exists run_lines_cover_idx on public.run_lines (cover_id) where cover_id is not null;
+-- ---------------------------------------------------------------
+-- Late magazines (decision 0104, Mike 16 Dec 2026). A magazine that misses the cutoff comes off that
+-- morning's runs and either rolls to the next day (mode next_day: the same runs, each address in its
+-- usual place) or goes on a Special run later the same day (mode special: a run of its own, route
+-- SPECIAL1, SPECIAL2…, made from that magazine on any of the day's runs). The sheets are never changed:
+-- `lines` keeps a copy of the addresses and copies taken off, and the app lays it over the runs.
+-- Anyone on the list reads and adds one (a driver does it from the run, Mike 16 Dec 2026) in their own login;
+-- the person who added it or a dispatcher undoes it (cancelled_at). Never deleted.
+-- ---------------------------------------------------------------
+create table if not exists public.late_items (
+  id             uuid primary key default gen_random_uuid(),
+  from_date      date not null,                     -- the morning it missed
+  to_date        date not null,                     -- the day it is delivered
+  pub            text not null check (pub ~ '^[A-Z0-9]{1,8}$'),
+  mode           text not null check (mode in ('next_day', 'special')),
+  routes         text[] not null check (cardinality(routes) between 1 and 20),
+  lines          jsonb not null default '[]',       -- [{route, address_key, street, number, side, seq, block, qty, note}]
+  special_route  text check (special_route is null or special_route ~ '^SPECIAL[0-9]+$'),
+  special_run_id text references public.runs(id) on delete set null,
+  note           text check (note is null or char_length(note) <= 300),
+  reason         text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'ran_out', 'damaged', 'wrong', 'other')),   -- a reason code, like a couldn't-deliver reason
+  hand_to        text check (hand_to is null or char_length(hand_to) <= 40),   -- a Special run handed to this driver to finish today
+  created_by     text,
+  created_by_id  uuid default auth.uid(),
+  created_at     timestamptz not null default now(),
+  cancelled_at   timestamptz,
+  cancelled_by   text,
+  check ((mode = 'next_day' and to_date = from_date + 1 and special_route is null)
+      or (mode = 'special' and to_date = from_date and special_route is not null))
+);
+alter table public.late_items add column if not exists reason text check (reason is null or reason in ('not_at_depot', 'arrived_late', 'short', 'ran_out', 'damaged', 'wrong', 'other'));
+alter table public.late_items add column if not exists created_by_id uuid default auth.uid();
+alter table public.late_items add column if not exists hand_to text check (hand_to is null or char_length(hand_to) <= 40);
+create index if not exists late_items_from_idx on public.late_items (from_date);
+create index if not exists late_items_to_idx on public.late_items (to_date);
+alter table public.late_items enable row level security;
+drop policy if exists late_items_read on public.late_items;
+create policy late_items_read on public.late_items for select to authenticated using (public.is_member());
+drop policy if exists late_items_add on public.late_items;
+create policy late_items_add on public.late_items for insert to authenticated with check (public.is_member() and cancelled_at is null and created_by_id = auth.uid());
+drop policy if exists late_items_undo on public.late_items;
+create policy late_items_undo on public.late_items for update to authenticated using (public.is_dispatcher() or (public.is_member() and created_by_id = auth.uid())) with check (public.is_dispatcher() or (public.is_member() and created_by_id = auth.uid()));
+-- A Special run says where it came from in runs.source.
+comment on column public.runs.source is 'upload (loaded in the app), auto (the evening fetch) or special (a Special run of late magazines, decision 0104)';
+-- ---- A lane job can name a base branch (Mike, 16 Dec 2026, option 1 of Alf's question in bridge note 2697ece2;
+-- docs/decisions/0105-lane-base-branch.md) ----
+-- The lane cuts each job's branch bridge/<code> from main. A job that must build on an earlier job's unfinished branch
+-- names it here, and the lane (never the job's Claude) fetches it and cuts bridge/<code> from it instead. Only
+-- bridge/<6 letters or digits>, claude/<name> and voice-build/<request id> are accepted; the lane checks the same rule
+-- again (tools/cloud-lane.mjs, BASE_BRANCH_PATTERNS) and holds the job before Claude starts if the branch isn't there.
+-- bridge_claim_build and bridge_claim_cloud return whole rows, so they hand the lane base_branch with no change.
+-- bridge_enqueue and bridge_dispatch gain p_base_branch as their LAST argument, default null, so every existing call,
+-- by position or by name, works as before. The old signatures are dropped here each time (earlier sections of this file
+-- re-create them on a re-run), so exactly one of each is left and no call is ambiguous.
+alter table public.bridge_jobs add column if not exists base_branch text;
+
+create or replace function public.bridge__base_branch_ok(p text)
+returns boolean language sql immutable as $$
+  select p is not null and char_length(p) <= 100 and p not like '%.lock'
+     and p ~ '^(bridge/[A-Za-z0-9]{6}|claude/[A-Za-z0-9]+([._-][A-Za-z0-9]+)*|voice-build/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$';
+$$;
+alter table public.bridge_jobs drop constraint if exists bridge_jobs_base_branch_check;
+alter table public.bridge_jobs add constraint bridge_jobs_base_branch_check
+  check (base_branch is null or public.bridge__base_branch_ok(base_branch));
+
+create or replace function public.bridge__base_branch(p text)
+returns text language plpgsql immutable as $$
+declare b text := nullif(trim(p), '');
+begin
+  if b is not null and not public.bridge__base_branch_ok(b) then
+    raise exception 'Base branch "%" is not one the lane will use. Name bridge/<job code>, claude/<name> or voice-build/<id>, or leave it out to start from main.', left(b, 60);
+  end if;
+  return b;
+end $$;
+
+drop function if exists public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int);
+create or replace function public.bridge_enqueue(
+  p_target text, p_request text, p_job_type text default 'claude', p_source text default 'chat',
+  p_needs_allow boolean default false, p_requested_by text default 'Mike',
+  p_max_minutes int default 45, p_max_turns int default 80,
+  p_big boolean default false, p_estimate_minutes int default null,
+  p_base_branch text default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare j public.bridge_jobs; known jsonb; lane text := public.bridge__lane(p_target); base text := public.bridge__base_branch(p_base_branch);
+begin
+  if p_job_type = 'claude' then
+    if lane = 'cloud' then
+      select info->'targets' into known from public.bridge_devices where device = 'cloud';
+    else
+      select info->'targets' into known from public.bridge_devices
+       where device <> 'cloud' and info ? 'targets' order by last_seen desc nulls last limit 1;
+    end if;
+    if known is not null and not known ? p_target then
+      raise exception 'Unknown target %. Known targets: %', p_target, known;
+    end if;
+  elsif p_job_type = 'codex' then
+    if lane <> 'laptop' then raise exception 'Codex jobs run on the laptop only'; end if;
+    select info->'codex_targets' into known from public.bridge_devices
+     where device <> 'cloud' and info ? 'codex_targets' order by last_seen desc nulls last limit 1;
+    if known is null then raise exception 'The laptop has not reported any Codex targets yet'; end if;
+    if not known ? p_target then raise exception 'Unknown Codex target %. Known: %', p_target, known; end if;
+  end if;
+  if p_big and p_estimate_minutes is null then raise exception 'A big build needs p_estimate_minutes'; end if;
+  insert into public.bridge_jobs (job_type, target, request, requested_by, source, status, max_minutes, max_turns, big, estimate_minutes, runs_on, base_branch)
+  values (p_job_type, p_target, p_request, p_requested_by, p_source,
+          case when p_needs_allow or p_big then 'awaiting_allow' else 'queued' end,
+          case when p_big then least(240, greatest(p_estimate_minutes, 1)) else p_max_minutes end,
+          case when p_big then 300 else p_max_turns end, p_big, p_estimate_minutes, lane, base)
+  returning * into j;
+  insert into public.bridge_job_log (job_id, actor, event, detail)
+  values (j.id, p_source, j.status, case when lane = 'cloud' then '[cloud] ' else '' end
+          || case when p_job_type = 'codex' then '[codex] ' else '' end
+          || case when p_big then 'big build, about ' || p_estimate_minutes || ' min: ' else '' end
+          || coalesce('on ' || base || ': ', '') || left(p_request, 300));
+  return j.code;
+end $$;
+
+drop function if exists public.bridge_dispatch(text,text,text,int,text,text[],text,int);
+create or replace function public.bridge_dispatch(p_build text, p_title text, p_request text, p_tier int, p_plan_ref text,
+  p_numbers text[] default '{}', p_dispatched_by text default 'Alf', p_max_minutes int default 45,
+  p_base_branch text default null)
+returns text language plpgsql security definer set search_path = public as $$
+declare b text := lower(trim(p_build)); t smallint; j public.bridge_jobs; nums jsonb := '[]'::jsonb; s text; lbl text; why text;
+        base text := public.bridge__base_branch(p_base_branch);
+begin
+  if b not in ('stan', 'ollie', 'simon') then raise exception 'Unknown build %: stan, ollie or simon', p_build; end if;
+  if coalesce(trim(p_plan_ref), '') = '' then
+    raise exception 'Every dispatch names the plan item it comes from (a decision note id, decision number or Mike''s message). Not in the plan means it goes to Mike first.';
+  end if;
+  if p_tier is null or p_tier not between 1 and 3 then raise exception 'p_tier is 1 (plan/check), 2 (in-plan build to a draft PR) or 3 (iffy: Mike)'; end if;
+  t := greatest(p_tier, public.bridge__risk_tier(p_title || ' ' || p_request));
+  if t > p_tier then why := 'raised to tier 3 by its wording'; end if;
+  insert into public.bridge_jobs (job_type, target, request, requested_by, source, status, max_minutes, max_turns, runs_on,
+                                  build, tier, dispatched_by, plan_ref, title, base_branch)
+  values ('claude', 'build:' || b, p_request, coalesce(p_dispatched_by, 'Alf'), 'chat',
+          case when t = 3 then 'awaiting_allow' else 'queued' end, least(greatest(coalesce(p_max_minutes, 45), 1), 240), 80,
+          b, b, t, coalesce(p_dispatched_by, 'Alf'), trim(p_plan_ref), left(trim(p_title), 200), base)
+  returning * into j;
+  foreach s in array coalesce(p_numbers, '{}') loop
+    lbl := public.bridge_reserve_number(s, b, p_title, j.code);
+    nums := nums || jsonb_build_object('series', lower(s), 'number', lbl);
+  end loop;
+  update public.bridge_jobs set numbers = nums where id = j.id;
+  insert into public.bridge_job_log (job_id, actor, event, detail)
+  values (j.id, lower(coalesce(p_dispatched_by, 'alf')), 'dispatched',
+          'to ' || b || ', tier ' || t || coalesce(' (' || why || ')', '') || ', plan ' || trim(p_plan_ref)
+          || coalesce(', on ' || base, '')
+          || case when nums <> '[]'::jsonb then ', numbers ' || (select string_agg(x->>'number', ', ') from jsonb_array_elements(nums) x) else '' end);
+  perform public.bridge_note('status', array['alf', b, 'dispatch'],
+    case when t = 3 then 'FOR MIKE: Alf wants ' || initcap(b) || ' to do "' || left(p_title, 200) || '" (job ' || j.code
+                         || ', plan ' || left(trim(p_plan_ref), 80) || '). It is tier 3' || coalesce(', ' || why, '')
+                         || ', so it waits for Mike''s Allow. Unanswered in 7 days means no.'
+         else 'DISPATCH ' || j.code || ' to ' || initcap(b) || ' (tier ' || t || ', plan ' || left(trim(p_plan_ref), 80) || ')'
+              || coalesce(', built on ' || base, '') || ': '
+              || left(p_title, 200) || '. Pick up with select * from bridge_inbox(''' || b || ''').' end,
+    'chat', coalesce(p_dispatched_by, 'Alf'), j.code, null, case when t = 3 then 7 else 3 end);
+  return j.code || case when t = 3 then ' (tier 3: waits for Mike)' else ' (queued for ' || b || ', tier ' || t || ')' end
+         || coalesce(', on ' || base, '')
+         || case when nums <> '[]'::jsonb then ', numbers ' || (select string_agg(x->>'number', ', ') from jsonb_array_elements(nums) x) else '' end;
+end $$;
+
+-- Server only (lesson L-015): a dropped and re-made function gets Supabase's default grants back, so revoke again.
+-- bridge__base_branch_ok stays callable: it is a pure check, and the table's constraint uses it on every write.
+revoke all on function public.bridge__base_branch(text),
+  public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int,text),
+  public.bridge_dispatch(text,text,text,int,text,text[],text,int,text) from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') and exists (select 1 from pg_roles where rolname = 'authenticated') then
+    revoke execute on function public.bridge__base_branch(text),
+      public.bridge_enqueue(text,text,text,text,boolean,text,int,int,boolean,int,text),
+      public.bridge_dispatch(text,text,text,int,text,text[],text,int,text) from anon, authenticated;
+  end if;
+end $$;
