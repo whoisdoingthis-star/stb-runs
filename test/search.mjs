@@ -37,6 +37,21 @@ assert(hit('27 luplow rd', '27 Ludlow Road'));
 assert(!hit('lxplow', '27 Ludlow Road'), 'two wrong letters do not match');
 assert(!hit('lxdlxw', '27 Ludlow Road'));
 
+// Two neighbouring letters swapped (brought across from D7ECA8, Alf ruling 5c625569)
+assert(hit('lupalu', '27 Luplau Crescent'), 'swapped neighbours');
+assert(hit('ludolw', '27 Ludlow Road'));
+assert(!hit('ulplua', '27 Luplau Crescent'), 'two swaps do not match');
+
+// Letters with macrons stay inside their word (D7ECA8, ruling 5c625569)
+assert(hit('māngere', '14 Māngere Road'));
+assert(hit('mangere', '14 Māngere Road'), 'a plain a is one letter off a macron a');
+assert(!hit('māngere', '5 Ngere Lane, Mt Eden'), 'the word is not split into "m" and "ngere" at the macron');
+assert(hit('ma\u0304ngere', '14 Māngere Road'), 'a + combining macron is the same as ā');
+assert(hit('tāmaki', '3 Tamaki Drive'), 'macron typed, none stored');
+
+// The What's new card's example: a street on a real run
+assert(hit('luplou', '27 Luplau Crescent'), 'Luplou finds Luplau');
+
 // No false matches on short words (under five letters never slip)
 assert(!hit('lane', '27 Lone Road'));
 assert(!hit('rimu', '27 Rima Road'));
