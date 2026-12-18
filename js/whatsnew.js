@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-18-cover-a-run', date: '2026-12-18', for: ['driver', 'helper'], idea: 'Mike', title: 'Cover a run: write down who helped',
+    what: 'On the Runs page there is now a Cover a run button. When someone other than the usual driver delivered a run, or some of its stops, pick the day and the run, type whose run it was, and choose the whole run or just the stops covered. Stan shows the papers, stops and km before you save.',
+    why: 'So covers are written down properly, with the numbers, instead of being remembered later.',
+    say: "There's a new Cover a run button on the Runs page. If someone else delivered a run, or some of its stops, tell me which run, whose it was, and which stops. I'll add up the papers and the stops before you save." },
   { id: '2026-12-17-part-delivered', date: '2026-12-17', for: ['driver', 'helper'], title: 'Only some papers went in? Say which',
     what: 'On a stop with two or more papers, tap Problem → Pick what was delivered. Tick what went in. Each one that didn’t needs a reason and where it goes: leave it, later today, tomorrow, or another driver today (they get a note). The stop keeps the time you ticked it.',
     why: 'Mike’s idea: a missing magazine shouldn’t make the stop look late, and it still needs to get there.',

@@ -1047,6 +1047,14 @@ html.big .sum-say { font-size: 22px; } html.big .sum-outcome { font-size: 23px; 
 .home-mini { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin: 0 0 12px; }
 .home-mini > * { margin: 0; min-width: 0; } .home-mini .notice-slot:empty { display: none; }
 .home-mini .btn { min-height: 48px; height: 100%; padding-left: 8px; padding-right: 8px; }
+/* Cover a run (decision 0100, step 2) */
+.cover-stops .nb-list { max-height: 38vh; overflow-y: auto; gap: 4px; }
+.cover-stop { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; font-size: var(--t-m, 17px); }
+.cover-stop input { width: 24px; height: 24px; flex: none; }
+.cover-figs p { margin: 4px 0 0; font-size: var(--t-m, 17px); font-weight: 800; }
+.sheet input[type=date], .sheet input[type=text] { width: 100%; box-sizing: border-box; font-size: 18px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: inherit; }
+.who-btn[disabled] { opacity: .55; border-style: dashed; }
+html.big .cover-stop, html.big .cover-figs p { font-size: 21px; }
 html.big .home-mini { grid-template-columns: 1fr; }
 .page.home:has(.duty-card.on) .plan-card { padding-top: 6px; padding-bottom: 6px; }
 .page.home:has(.duty-card.on) .plan-card .stan, .page.home:has(.duty-card.on) .plan-card-sub { display: none; }

@@ -3041,6 +3041,43 @@ do $$ begin
   end if;
 end $$;
 
+-- ---- Cover runs, step 1 (Mike, 11 Dec 2026; Alf's rulings dcd4f26c and 85097cb5; docs/decisions/0100-cover-runs.md) ----
+-- A cover: someone other than the usual driver delivers a run, or some of its stops, on a day. Mike applied this live on
+-- 15 Dec 2026 as migration cover_runs_0100; this is the live shape, copied here so the file stays the one definition.
+create table if not exists public.cover_runs (
+  id              uuid primary key default gen_random_uuid(),
+  cover_date      date not null,
+  route           text not null check (length(trim(route)) > 0),
+  original_driver text not null check (length(trim(original_driver)) > 0),
+  load_mode       text not null default 'own' check (load_mode = any (array['own','merge'])),
+  run_id          text references public.runs(id) on delete set null,
+  part_run        boolean not null default false,
+  papers          integer check (papers >= 0),
+  stops           integer check (stops >= 0),
+  km              numeric check (km >= 0),
+  note            text,
+  created_by      uuid default auth.uid(),
+  created_at      timestamptz not null default now()
+);
+alter table public.cover_runs enable row level security;
+drop policy if exists cover_runs_rw on public.cover_runs;
+create policy cover_runs_rw on public.cover_runs for all using (public.is_member()) with check (public.is_member());
+create index if not exists cover_runs_date_idx on public.cover_runs (cover_date desc);
+create index if not exists cover_runs_run_idx on public.cover_runs (run_id);
+
+-- Which cover a run, or one of its lines, was delivered under (empty for an ordinary run).
+alter table public.runs add column if not exists cover_id uuid;
+alter table public.run_lines add column if not exists cover_id uuid;
+do $$ begin
+  if not exists (select 1 from pg_constraint where conname = 'runs_cover_id_fkey') then
+    alter table public.runs add constraint runs_cover_id_fkey foreign key (cover_id) references public.cover_runs(id) on delete set null;
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'run_lines_cover_id_fkey') then
+    alter table public.run_lines add constraint run_lines_cover_id_fkey foreign key (cover_id) references public.cover_runs(id) on delete set null;
+  end if;
+end $$;
+create index if not exists runs_cover_idx on public.runs (cover_id) where cover_id is not null;
+create index if not exists run_lines_cover_idx on public.run_lines (cover_id) where cover_id is not null;
 -- ---------------------------------------------------------------
 -- Late magazines (decision 0104, Mike 16 Dec 2026). A magazine that misses the cutoff comes off that
 -- morning's runs and either rolls to the next day (mode next_day: the same runs, each address in its

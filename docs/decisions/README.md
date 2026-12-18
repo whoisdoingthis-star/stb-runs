@@ -101,6 +101,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0095 | [Supabase starts the bridge's cloud lane when a job is ready](0095-lane-started-by-events.md) | 2026-12-15 | Accepted |
 | 0098 | [The run header folds to one slim line, with Stan still walking, shown to Mike first](0098-run-header-folds-to-a-slim-line.md) | 2026-12-15 | Accepted |
 | 0096 | [Simon's lane check runs his build as CommonJS](0096-simon-build-runs-as-commonjs.md) | 2026-12-15 | Accepted |
+| 0100 | [Cover runs, step 1: the record and the sums](0100-cover-runs.md) | 2026-12-16 | Accepted |
 | 0103 | [Codex pictures of Stan on empty Runs screens, and a new home-screen icon](0103-codex-pictures-of-stan.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
 | 0104 | [Late magazines roll to the next day or go on a Special run](0104-late-magazines.md) | 2026-12-16 | Proposed (draft pull request for Mike) |
 | 0105 | [A lane job can name a base branch, and the lane builds it on that branch](0105-lane-base-branch.md) | 2026-12-16 | Accepted. Its SQL files were corrected by [0109](0109-0105-sql-keeps-the-codex-rule.md) before anything was applied |
