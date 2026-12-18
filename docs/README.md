@@ -10,6 +10,7 @@
 | [Roadmap](roadmap.md) | What's next |
 | [Design guide](design.md) | How screens look and behave |
 | [UX review](ux-review.md) | Usability review of the app and dashboard (8 Nov 2026), with a phased plan |
+| [UX review 2: 39 tips](ux-review-39.md) | The 39 UI/UX tips checked against STB, with the calls (17 Dec 2026) |
 | [Run 8: Bruce McLaren Village](run8-village.md) | Run 8's own rules |
 | [Architecture](architecture.md) | How the system fits together |
 | [Data model](data-model.md) | Database tables and security |
