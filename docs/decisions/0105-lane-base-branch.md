@@ -1,7 +1,7 @@
 # 0105. A lane job can name a base branch, and the lane builds it on that branch
 
 - **Date:** 2026-12-16
-- **Status:** Accepted (Mike merged it on 17 Dec; the database part is in `supabase/proposed-for-alf/` for Alf to apply)
+- **Status:** Accepted (Mike merged it on 17 Dec; the database part is in `supabase/proposed-for-alf/` for Alf to apply). Its SQL files were corrected by [0109](0109-0105-sql-keeps-the-codex-rule.md) before anything was applied
 - **Stated by:** Mike, 16 Dec 2026, in a Claude chat, choosing option 1 of Alf's question in bridge note 2697ece2. Number reserved for this build in the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context
@@ -31,9 +31,6 @@ NZ$0. This uses the same runner and the same minutes.
 1. Mike merges the lane change. It works before the column exists, and treats a missing column as no base branch.
 2. Alf applies `supabase/proposed-for-alf/0105-lane-base-branch.sql`. It ends in `ROLLBACK`, a dry run; change the last line to `COMMIT` to apply. To undo it, use `0105-lane-base-branch-rollback.sql`, which also ends in `ROLLBACK`.
 3. Re-queue the held jobs (512C54, AD9169, E3AA64, 543727) with their base branches.
-
-## Correction, 17 Dec 2026
-The 0105 SQL files re-created `bridge_enqueue` from `sql/schema.sql`, which had no Codex support: Codex had been added straight to the database on 16 Dec 2026 (the `codex` job type, a check that a codex job has a target, and a `codex` branch in `bridge_enqueue` that also tags the log line `[codex]`) and the repository never recorded it. Applying the files as first written would have overwritten the Codex branch. Alf's review found it before anything was applied; nothing was applied. `sql/schema.sql` and both proposed files now carry the database's own definitions (lesson L-023).
 
 ## Consequences
 - A chain of steps can run back to back. Each step's pull request shows the earlier steps' commits too, until those are merged, so they are merged in order.
