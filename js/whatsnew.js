@@ -15,6 +15,14 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-17-part-delivered', date: '2026-12-17', for: ['driver', 'helper'], title: 'Only some papers went in? Say which',
+    what: 'On a stop with two or more papers, tap Problem → Pick what was delivered. Tick what went in. Each one that didn’t needs a reason and where it goes: leave it, later today, tomorrow, or another driver today (they get a note). The stop keeps the time you ticked it.',
+    why: 'Mike’s idea: a missing magazine shouldn’t make the stop look late, and it still needs to get there.',
+    say: "If only some of the papers went in at a stop, tap Problem, then Pick what was delivered. Tick what went in, and for each one that didn't, tell me why and where it goes: later today, tomorrow, or another driver. The stop keeps the time you ticked it." },
+  { id: '2026-12-16-late-mags', date: '2026-12-16', for: ['driver', 'helper', 'dispatcher'], title: 'Late magazines: tomorrow, or a Special run',
+    what: 'Magazine not at the depot, or not enough copies? On the run, tap Late mag (or Problem → Magazine late on a stop), say why, and pick: deliver tomorrow, or a Special run later today. Tomorrow it’s on the same run at its usual place, marked “held over”. A Special run is on the Runs page.',
+    why: 'Mike’s idea: magazines sometimes arrive after the run has to leave, and they still need to get delivered without a mess.',
+    say: "Sometimes a magazine turns up late. Now you can roll it to tomorrow, right from the run, where it drops into the same run in its usual spot, or make a Special run later today with all the late ones together. Look for the orange Late mag note on a tile." },
   { id: '2026-12-16-see-photos', date: '2026-12-16', for: ['all'], title: 'Tap a photo to see it',
     what: 'On a tile with a photo, tap “📷 See photo” and the photos for that address open full screen, with the date and time each was taken. “Save photo” keeps one on your phone or laptop. To take another, tap “Add another photo”.',
     why: 'Mike: tapping the photo only offered to take a new one, so you couldn’t look at the one already there.',
