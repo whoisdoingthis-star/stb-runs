@@ -48,6 +48,13 @@ How screens in STB look and behave, so new features fit in instead of each addin
 | **Icons** (`icon()`) | Buttons | Line drawings (search, camera, warning, undo), not emoji, so they look the same on every phone. Icon-only buttons need an `aria-label` |
 | **Dashboard card** (`.dz-card`) | Dispatch | Title in capitals, one job per card. Tables scroll inside the card |
 
+## Forms, search and reading ([0108](decisions/0108-ux-39-tips-review.md))
+- **Search is forgiving.** Every search matches words in any order, ignores case, punctuation and spacing, treats street-type short forms as the same word (rd/road, st/street, ave/avenue, pl/place, cres/crescent, dr/drive), and allows one wrong letter in words of five letters or more.
+- **Every input has a visible label above it.** The placeholder is only an example, never the label.
+- **A button that can't be pressed says why, in words beside it.** A `title` alone doesn't count: a phone never shows it.
+- **Reading matter is easy to read.** Paragraphs are `max-width: 65ch` with line-height about 1.5 to 1.6. Never tiles or tables.
+- **A field with a rule is checked as it is filled, or on leaving it,** and always again on save. The error says how to fix it.
+
 ## Spacing and targets
 - 4/8px grid. Touch targets at least 44px (48px in bars, 56px in big text).
 - Screens: phone first for the driver app (390px), laptop first for dispatch (sidebar at ≥900px, top tabs below).
@@ -63,4 +70,9 @@ How screens in STB look and behave, so new features fit in instead of each addin
 - [ ] Destructive or bulk actions confirm, and offer Undo where possible
 - [ ] Ticking doesn't move anything under the thumb; no browser pop-up boxes (`prompt`) on driver screens
 - [ ] Dispatch links are all the one style (`--info`, underlined)
+- [ ] Search matches words in any order and forgives a typo and short forms (rd/road)
+- [ ] Every input has a visible label above it, not only a placeholder
+- [ ] A button that can't be pressed says why in words beside it, not in a `title`
+- [ ] Reading paragraphs are 65ch wide at most, line-height about 1.5 to 1.6
+- [ ] A field with a rule is checked as it is filled or on leaving it, and again on save
 - [ ] The family guide or dispatch guide is updated (CONTRIBUTING rule 1)
