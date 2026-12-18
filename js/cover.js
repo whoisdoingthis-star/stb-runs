@@ -41,6 +41,33 @@ export function coverProblems(c = {}) {
   return out;
 }
 
+/**
+ * Step 2 (decision 0100): everything the Cover a run form needs, in one place, so the screen only draws it.
+ * form = { cover_date, route, original_driver, whole (true = whole run), keys (line_keys picked, for a part run), note };
+ * runLines = the lines of the run for that route and day (empty if there is no sheet); kmRow = that run's run_km row.
+ * Returns { problems, figures, lineKeys, row }: nothing may be saved while problems has anything in it. Load mode is
+ * always 'own' here: combining into another run waits for Stan's sequencing.
+ */
+export function coverDraft(form = {}, runLines = [], kmRow = null) {
+  const whole = form.whole !== false;
+  const picked = whole ? null : [...(form.keys || [])];
+  const figures = coverFigures(runLines, picked, kmRow);
+  const problems = coverProblems({ ...form, load_mode: 'own' });
+  if (String(form.route ?? '').trim() && !runLines.length) problems.push('Stan has no sheet for that run on that day.');
+  if (!whole && runLines.length && !figures.stops) problems.push('Pick the stops that were covered.');
+  const keys = new Set(picked || runLines.map((l) => l.line_key));
+  const lineKeys = runLines.filter((l) => keys.has(l.line_key)).map((l) => l.line_key);
+  const row = { cover_date: form.cover_date, route: String(form.route ?? '').trim(), original_driver: String(form.original_driver ?? '').trim(), load_mode: 'own',
+    part_run: figures.part_run, papers: figures.papers, stops: figures.stops, km: figures.km, note: String(form.note ?? '').trim() || null };
+  return { problems, figures, lineKeys, row };
+}
+
+/** What the board shows before saving, in plain words: "12 papers · 9 stops · about 4.5 km". */
+export function coverSummaryText(f) {
+  const n = (x, one, many) => `${x} ${x === 1 ? one : many}`;
+  return [n(f.papers, 'paper', 'papers'), n(f.stops, 'stop', 'stops'), f.km == null ? 'km not known yet' : `about ${f.km} km`].join(' · ');
+}
+
 /** Names used before as original drivers, most used first: the pick-list on the board. */
 export function driverPickList(covers = []) {
   const n = new Map();

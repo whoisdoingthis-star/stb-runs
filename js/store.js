@@ -192,6 +192,13 @@ class Base {
   async routeThrough(points) { return globalThis.__stbFakeThrough ? globalThis.__stbFakeThrough(points) : null; }
   async loadRunKm(ids) { const all = LS.get('stb.runkm', {}); return ids.map((id) => all[id]).filter(Boolean); }
   async saveRunKm(row) { const { trace, ...small } = row; LS.set('stb.runkm', { ...LS.get('stb.runkm', {}), [row.run_id]: small }); }   // the traced line is big: it lives in the database, not on the phone
+  // Cover runs, step 2 (decision 0100). Demo mode keeps covers on this phone.
+  async loadCovers() { return LS.get('stb.covers', []); }
+  async saveCover(row, runId, lineKeys = []) {
+    const c = { id: uuid(), ...row, run_id: runId || null, created_by: null, created_at: new Date().toISOString() };
+    LS.set('stb.covers', [c, ...LS.get('stb.covers', [])].slice(0, 200));
+    return c;
+  }
   // Spare papers (decision 0042). Kept on this phone; the shared store sends them on.
   async saveSpares(row) { const r = { id: uuid(), user_name: this.me?.name || 'Me', ...row }; LS.set('stb.spares', [...LS.get('stb.spares', []), r].slice(-60)); return r; }
   async loadSpares() { return LS.get('stb.spares', []); }
@@ -757,6 +764,24 @@ export class SupabaseStore extends Base {
   async routeThrough(points) {
     const { data, error } = await this.sb.functions.invoke('route', { body: { through: points.map((p) => [p.lng, p.lat]) } });
     return error || typeof data?.metres !== 'number' ? null : { metres: data.metres, line: data.line || null };
+  }
+  /** Covers so far, newest first (the pick-list of original drivers comes from these). */
+  async loadCovers() {
+    try { const { data, error } = await this.sb.from('cover_runs').select('id, cover_date, route, original_driver, part_run, papers, stops, km').order('created_at', { ascending: false }).limit(200); if (error) throw error; LS.set('stb.covers', data); return data; }
+    catch { return super.loadCovers(); }
+  }
+  /** Writes one cover_runs row (load mode own), then marks the run and its covered lines with it. Members only, through the table's own rules (is_member). */
+  async saveCover(row, runId, lineKeys = []) {
+    const c = { id: uuid(), ...row, run_id: runId || null };
+    const { error } = await this.sb.from('cover_runs').insert(c);
+    if (error) throw error;
+    try {
+      if (runId) {
+        const r1 = await this.sb.from('runs').update({ cover_id: c.id }).eq('id', runId); if (r1.error) throw r1.error;
+        for (let i = 0; i < lineKeys.length; i += 100) { const r2 = await this.sb.from('run_lines').update({ cover_id: c.id }).eq('run_id', runId).in('line_key', lineKeys.slice(i, i + 100)); if (r2.error) throw r2.error; }
+      }
+    } catch (e) { try { await this.sb.from('cover_runs').delete().eq('id', c.id); } catch { /* nothing more to do from here */ } throw e; }
+    return c;
   }
   async loadRunKm(ids) {
     try { if (!ids.length) return []; const { data, error } = await this.sb.from('run_km').select('run_id, line_km, road_km, points').in('run_id', ids); if (error) throw error; return data; }

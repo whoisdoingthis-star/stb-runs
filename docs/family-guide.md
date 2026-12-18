@@ -123,6 +123,15 @@ When something in the app changes, **Stan tells you the next time you open it**:
 
 **One to know now:** if someone else delivered a run (like Gagan on Run 8 at the weekend), **don't tick it**. Mike or Lisa closes it on the dispatch board (**Runs & sheets → Close run…**), which records who really did it.
 
+### Cover a run
+When someone other than the usual driver delivered a run, or some of its stops, tap **🔁 Cover a run** on the Runs page (next to the Notice board).
+- Pick the **day** (it starts as today) and the **run**.
+- Type **whose run it was**: the usual driver. Names used before come up as you type. It can't be left empty, and neither can the run.
+- Choose **Whole run**, or **Part of the run** and tick the stops that were covered (**All** and **None** help).
+- Before you save, Stan shows what it adds up to: **papers, stops and km**. If he doesn't know the km for that run yet, it says so, and the km stay empty.
+- Tap **Save the cover**. The run and the covered stops are marked as a cover.
+- **Add to my own run** is greyed out for now: it comes later, with Stan's run ordering.
+
 ### The notice board
 The **📌 Notice board** button on the Runs page is for telling the family something: "papers will be late", "the gate code has changed".
 - **To leave a note:** Notice board → **Leave a note**. Type it, choose **Everyone** or the people it's for, choose **For 3 days** or **Until I remove it**, then **Post it**.

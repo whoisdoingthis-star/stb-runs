@@ -850,6 +850,56 @@ async function askSpares(moment, todayRuns = [], { must = false } = {}) {
     return await new Promise((ok) => { const iv = setInterval(() => { if (!sheetEl?.isConnected) { clearInterval(iv); ok(saved); } }, 150); });
   } catch { return true; /* if the question itself can't be shown, it must not trap anyone */ }
 }
+// ---- Cover a run (decision 0100, step 2) ----
+// Someone other than the usual driver delivered a run, or some of its stops. The sums come from js/cover.js; this only draws them.
+async function openCover(after) {
+  const [{ coverDraft, coverSummaryText, driverPickList }, runs, covers] = await Promise.all([import('./cover.js'), app.store.listRuns().catch(() => []), app.store.loadCovers().catch(() => [])]);
+  const f = { cover_date: nzToday(), route: '', original_driver: '', whole: true, keys: new Set(), note: '' };
+  const routes = [...new Set(runs.map((r) => r.route))].sort();
+  let lines = []; let kmRow = null; let tried = false; let saving = false;
+  const msg = h('p', { class: 'small', role: 'status' });
+  const date = h('input', { type: 'date', value: f.cover_date, 'aria-label': 'Cover date', oninput: () => { f.cover_date = date.value; load(); } });
+  const routeRow = h('div', { class: 'who-row' });
+  const driver = h('input', { type: 'text', list: 'cover-drivers', maxlength: 60, placeholder: 'Type their name', 'aria-label': 'Original driver', autocomplete: 'off', oninput: () => { f.original_driver = driver.value; draw(); } });
+  const names = h('datalist', { id: 'cover-drivers' }, driverPickList(covers).slice(0, 12).map((n) => h('option', { value: n })));
+  const modeRow = h('div', { class: 'who-row' }); const stopsBox = h('div', { class: 'cover-stops' }); const figs = h('div', { class: 'nb-note cover-figs', 'aria-live': 'polite' });
+  const note = h('input', { type: 'text', maxlength: 200, placeholder: 'Anything to remember? (optional)', 'aria-label': 'Note', oninput: () => { f.note = note.value; } });
+  const save = h('button', { class: 'btn primary big', onclick: async () => {
+    tried = true; const d = coverDraft(f, lines, kmRow); draw();
+    if (d.problems.length || saving) return;
+    saving = true; save.disabled = true;
+    try { await app.store.saveCover(d.row, runs.find((r) => r.route === f.route && r.delivery_date === f.cover_date)?.id, d.lineKeys); close(); toast(`Cover saved: ${f.route}, ${coverSummaryText(d.figures)}.`, null, { stan: 'wave' }); after?.(); }
+    catch (e) { msg.textContent = `Couldn’t save it: ${e.message}. Check the signal and try again.`; msg.className = 'small bad'; saving = false; save.disabled = false; }
+  } }, 'Save the cover');
+  const load = async () => {
+    const run = runs.find((r) => r.route === f.route && r.delivery_date === f.cover_date); lines = []; kmRow = null; f.keys = new Set();
+    if (run) { try { const [got] = await app.store.loadRuns([run.id]); lines = got?.lines || []; kmRow = (await app.store.loadRunKm([run.id]))[0] || null; } catch { /* no sheet on this phone: the form says so */ } }
+    draw();
+  };
+  const draw = () => {
+    const d = coverDraft(f, lines, kmRow);
+    routeRow.replaceChildren(...routes.map((r) => h('button', { class: `btn who-btn ${f.route === r ? 'on' : ''}`, 'aria-pressed': String(f.route === r), onclick: () => { f.route = r; load(); } }, `${f.route === r ? '✓ ' : ''}${shortRoute(r)}`)));
+    modeRow.replaceChildren(h('button', { class: `btn who-btn ${f.whole ? 'on' : ''}`, 'aria-pressed': String(f.whole), onclick: () => { f.whole = true; draw(); } }, `${f.whole ? '✓ ' : ''}Whole run`),
+      h('button', { class: `btn who-btn ${f.whole ? '' : 'on'}`, 'aria-pressed': String(!f.whole), onclick: () => { f.whole = false; draw(); } }, `${f.whole ? '' : '✓ '}Part of the run`),
+      h('button', { class: 'btn who-btn', disabled: true, 'aria-disabled': 'true' }, 'Add to my own run: coming with Stan sequencing'));
+    stopsBox.replaceChildren(...(f.whole || !lines.length ? [] : [
+      h('div', { class: 'stan-card-h' }, 'Which stops were covered?'),
+      h('div', { class: 'who-row' },
+        h('button', { class: 'btn who-btn', onclick: () => { f.keys = new Set(lines.map((l) => l.line_key)); draw(); } }, 'All'),
+        h('button', { class: 'btn who-btn', onclick: () => { f.keys = new Set(); draw(); } }, 'None')),
+      h('div', { class: 'nb-list' }, lines.map((l) => h('label', { class: 'cover-stop' }, h('input', { type: 'checkbox', checked: f.keys.has(l.line_key), onchange: (e) => { if (e.target.checked) f.keys.add(l.line_key); else f.keys.delete(l.line_key); draw(); } }),
+        h('span', null, `${l.number} ${l.street}`), h('span', { class: 'muted' }, ` · ${l.qty} ${l.qty === 1 ? 'paper' : 'papers'}`))))]));
+    figs.replaceChildren(h('div', { class: 'nb-from' }, 'What this cover adds up to'), h('p', null, f.route ? coverSummaryText(d.figures) : 'Pick the run to see the papers, stops and km.'));
+    msg.textContent = tried && d.problems.length ? d.problems.join(' ') : ''; msg.className = tried && d.problems.length ? 'small bad' : 'small';
+  };
+  const close = openSheet('Cover a run',
+    h('p', { class: 'small muted' }, 'Use this when someone other than the usual driver delivered a run, or some of its stops.'),
+    h('div', { class: 'stan-card-h' }, 'Day'), date,
+    h('div', { class: 'stan-card-h', style: 'margin-top:10px' }, 'Which run?'), routeRow,
+    h('div', { class: 'stan-card-h', style: 'margin-top:10px' }, 'Whose run was it? (the usual driver)'), driver, names,
+    h('div', { class: 'stan-card-h', style: 'margin-top:10px' }, 'How much was covered?'), modeRow, stopsBox, figs, note, msg, save);
+  draw();
+}
 // ---- The notice board (decision 0041) ----
 const noticeWhen = (iso) => new Date(iso).toLocaleString('en-NZ', { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 const memberNames = () => (app.crew || []).filter((c) => !c.extra).map((c) => c.name);
@@ -1207,7 +1257,7 @@ async function viewHome() {
     dutySlot,
     planEl,
     stanCardSlot(),
-    h('div', { class: 'home-mini' }, noticeEl, stanChatButton('home')),
+    h('div', { class: 'home-mini' }, noticeEl, h('button', { class: 'btn cover-btn', onclick: () => openCover(() => renderList()) }, '🔁 Cover a run'), stanChatButton('home')),
     summaryEl,
     list));
 

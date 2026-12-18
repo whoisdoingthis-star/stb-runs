@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-18-cover-a-run', date: '2026-12-18', for: ['driver', 'helper'], idea: 'Mike', title: 'Cover a run: write down who helped',
+    what: 'On the Runs page there is now a Cover a run button. When someone other than the usual driver delivered a run, or some of its stops, pick the day and the run, type whose run it was, and choose the whole run or just the stops covered. Stan shows the papers, stops and km before you save.',
+    why: 'So covers are written down properly, with the numbers, instead of being remembered later.',
+    say: "There's a new Cover a run button on the Runs page. If someone else delivered a run, or some of its stops, tell me which run, whose it was, and which stops. I'll add up the papers and the stops before you save." },
   { id: '2026-12-11-fetch-watch', date: '2026-12-11', for: ['dispatcher'], title: 'Run sheets: Stan keeps trying, and tells you',
     what: 'Stan now gets tomorrow’s run sheets every 15 minutes from 7:05pm and keeps trying until all five runs are in, or 5am. If they still aren’t in by 9:30pm, you get a notice here and an email from GitHub. If they come in later, Stan says all clear.',
     why: 'Friday’s runs never loaded: GitHub’s timer had been skipping the evening fetch, and nobody was told.',
