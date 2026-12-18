@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-18-new-opening', date: '2026-12-18', for: ['all'], title: 'Stan has a new opening',
+    what: 'When you open the app, Stan now runs in and jumps in a proper rendered picture, not a drawing. If your phone is set to reduce motion, he just shows up in his happy pose for a moment. A tap still skips it, and the sound setting is the same.',
+    why: 'Mike asked for a better loading screen, and this one looks like the real Stan.',
+    say: "Have a look when you open the app: I've had a makeover. I run in, jump, and land on my feet. If your phone is set to reduce motion, I just pop up and smile. Tap me to skip it, same as always." },
   { id: '2026-12-17-part-delivered', date: '2026-12-17', for: ['driver', 'helper'], title: 'Only some papers went in? Say which',
     what: 'On a stop with two or more papers, tap Problem → Pick what was delivered. Tick what went in. Each one that didn’t needs a reason and where it goes: leave it, later today, tomorrow, or another driver today (they get a note). The stop keeps the time you ticked it.',
     why: 'Mike’s idea: a missing magazine shouldn’t make the stop look late, and it still needs to get there.',
