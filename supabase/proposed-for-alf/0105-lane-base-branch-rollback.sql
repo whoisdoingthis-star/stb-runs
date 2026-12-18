@@ -29,6 +29,12 @@ begin
     if known is not null and not known ? p_target then
       raise exception 'Unknown target %. Known targets: %', p_target, known;
     end if;
+  elsif p_job_type = 'codex' then
+    if lane <> 'laptop' then raise exception 'Codex jobs run on the laptop only'; end if;
+    select info->'codex_targets' into known from public.bridge_devices
+     where device <> 'cloud' and info ? 'codex_targets' order by last_seen desc nulls last limit 1;
+    if known is null then raise exception 'The laptop has not reported any Codex targets yet'; end if;
+    if not known ? p_target then raise exception 'Unknown Codex target %. Known: %', p_target, known; end if;
   end if;
   if p_big and p_estimate_minutes is null then raise exception 'A big build needs p_estimate_minutes'; end if;
   insert into public.bridge_jobs (job_type, target, request, requested_by, source, status, max_minutes, max_turns, big, estimate_minutes, runs_on)
@@ -39,6 +45,7 @@ begin
   returning * into j;
   insert into public.bridge_job_log (job_id, actor, event, detail)
   values (j.id, p_source, j.status, case when lane = 'cloud' then '[cloud] ' else '' end
+          || case when p_job_type = 'codex' then '[codex] ' else '' end
           || case when p_big then 'big build, about ' || p_estimate_minutes || ' min: ' else '' end || left(p_request, 300));
   return j.code;
 end $$;
