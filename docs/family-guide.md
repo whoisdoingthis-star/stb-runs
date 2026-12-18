@@ -37,7 +37,9 @@ These are remembered on that phone only.
 - When you get to the depot, tap **On duty** (the big button at the top of the Runs page). A clock starts: it counts sorting and loading too. If the phone knows you're at the depot it says so.
 - It changes to **On the run** by itself when you drive off, or when you tick your first stop.
 - **Choose my runs**: tap your runs in the order you'll do them (a number appears on each), then **Start my runs**. When you finish one, the app says "✓ Run 11 done. On to Run 6" and carries on with the next.
-- **Named routes** (Zaph's idea): after tapping your runs, tap **Save these as a named route…** and give it a name, like *Dad's Route*. Next time its name is at the top of **Choose my runs**: one tap picks those runs in that order. Everyone sees the named routes; ✕ deletes one you made.
+- **Named routes** (Zaph's idea): after tapping your runs, tap **Save these as a named route…** and give it a name, like *Dad's Route*. Next time its name is at the top of **Choose my runs**: one tap picks those runs in that order. Everyone sees the named routes; ✕ deletes one you made. If none of a named route's runs are on today, its button is greyed and the words *None of these runs are on today* sit beside it.
+
+When you load a sheet and nothing is ticked yet, the Save button is greyed and says *Tick at least one run to save* above it.
 - While you're on duty the card also reminds you about **bags** (Lisa's idea): none go to waste, collect old ones from properties to reuse, and never put a bag in a letterbox.
 - Helping someone else finish theirs? Just open their run and tick. When it's done, the app offers **Go to** your next run.
 - The bar at the top of a run shows **finish about 6:35 am**: about when all the runs you have open will be done, at the pace you're going. If that's later than you'd like, ring someone for a hand. It also shows on the On duty card.
@@ -152,7 +154,7 @@ If you do a run on the **paper sheet**, that's fine: Mike closes it in Dispatch 
 - **Street names** are banners in capitals with a count (0/5); the banner turns green when the street is done. The banner of the street you are in **stays at the top** as you scroll, so you always know which street the numbers belong to.
 - The run's date is beside its name at the top. **Unit** and **Suite** numbers are in bold white (black in Day colours) under the house number.
 - The top shows the run, the date, small status dots (GPS, whether ticks have been sent, who else is on the run), progress, and a clock from the first tick. Tap the progress line to jump back to the top.
-- The **magnifying glass** finds a number, street or note. **⋯** has everything else: To do only, your order or the sheet's, tiles, text, colours, text a link to the run, door codes, refresh, sheet checks, and (in red, at the bottom) putting the run back in sheet order or unticking everything.
+- The **magnifying glass** finds a number, street or note. It forgives small slips: capitals, commas and spaces don't matter, words can come in any order, *rd* and *road* (also *st*, *ave*, *pl*, *cres*, *dr*) count as the same, and one wrong letter or two swapped neighbours in a long word still finds it (*Luplou* or *Lupalu* finds *Luplau*), and names with macrons such as *Māngere* stay whole. The exact matches come first where the list is sorted. **⋯** has everything else: To do only, your order or the sheet's, tiles, text, colours, text a link to the run, door codes, refresh, sheet checks, and (in red, at the bottom) putting the run back in sheet order or unticking everything.
 - Unit numbers read the way you'd say them: **12** with **Unit 2C** underneath, **87** with **Suite 1**.
 
 ### Late magazines

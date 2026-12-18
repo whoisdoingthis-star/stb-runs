@@ -1127,3 +1127,10 @@ html.big .home-mini { grid-template-columns: 1fr; }
 .part-miss { border: 1px solid var(--line); border-radius: 12px; padding: 10px; margin: 10px 0; display: grid; gap: 6px; }
 .part-miss-head { font-weight: 700; color: var(--warn); }
 .part-need { color: var(--warn); font-weight: 600; margin: 8px 0; }
+
+/* UIUX-39 (decision 0108): the reason beside a greyed button, and a comfortable reading width for long paragraphs in dispatch.
+   Never on tiles, tables, buttons or the run screen. */
+.why-off { color: var(--muted); font-size: 15px; line-height: 1.4; margin: 0 0 6px; align-self: center; }
+html.big .why-off { font-size: 18px; }
+.page:has(.stickybar .why-off:not([hidden])) { padding-bottom: calc(150px + var(--safe-bottom)); }
+.dz-main > p.small, .dz-side > p.small, .dz-side > p.muted { max-width: 65ch; line-height: 1.55; }
