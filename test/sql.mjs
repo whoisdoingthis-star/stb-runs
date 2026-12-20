@@ -643,4 +643,60 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   check('a driver can’t undo someone else’s (a dispatcher can)', (await db.query(`select count(*)::int n from late_items where pub = 'WD' and cancelled_at is null`)).rows[0].n === 1);
   await as('mike@example.com');
 }
+// ---- The evening fetch stops once all five runs are in, however they were loaded (decision 0110) ----
+{
+  await db.exec(`reset role;`);
+  const norm = (t) => t.replace(/\s+/g, ' ').trim();
+  const tickDef = (t) => (t.match(/create or replace function public\.run_sheet_tick\(\)[\s\S]*?\nend \$\$;/) || [''])[0];
+  const schemaTick = tickDef(fs.readFileSync('sql/schema.sql', 'utf8'));
+  const prop = fs.readFileSync('supabase/proposed-for-alf/0110-tick-counts-hand-loaded-runs.sql', 'utf8');
+  const back = fs.readFileSync('supabase/proposed-for-alf/0110-tick-counts-hand-loaded-runs-rollback.sql', 'utf8');
+  check('0110: run_sheet_tick in the proposed file is the same as the one in schema.sql', schemaTick !== '' && norm(tickDef(prop)) === norm(schemaTick));
+  check('0110: the rollback file is today’s definition: auto only, the old all-clear words, nothing else changed',
+    norm(tickDef(back)) === norm(schemaTick).replace("source in ('auto', 'upload')", "source = 'auto'").replace('are in (%s)', 'came in after all (%s)').replace(/-- A route is in when.*?Decision 0110\. /, ''));
+  check('0110: both files end in a ROLLBACK dry run and keep the server-only grants',
+    [prop, back].every((f) => /\nrollback;[^\n]*\n?$/i.test(f) && /revoke execute on function public\.run_sheet_tick\(\) from anon, authenticated/.test(f)));
+
+  // A test copy of the tick with the clock fixed and the fetch call recorded (pg_net isn't here, and the real hour matters).
+  await db.exec(`
+    create table if not exists auth.users (id uuid primary key, email text);
+    insert into auth.users values ('11111111-1111-1111-1111-111111111111', 'mike@example.com') on conflict do nothing;
+    create table tick_calls (kind text);
+    create or replace function public.run_sheet_call(p_date date, p_kind text, p_reason text default null) returns bigint language sql as $f$ insert into tick_calls values (p_kind) returning 1::bigint $f$;
+    ${schemaTick.replace('run_sheet_tick()', 'run_sheet_tick_test()').replace("now() at time zone 'Pacific/Auckland'", "'2026-12-19 22:00'::timestamp")}
+  `);
+  const D = '2026-12-20', routes = ['HOWICK06', 'HOWICK08', 'HOWICK10', 'HOWICK11', 'HOWICK13'];
+  const reset = () => db.exec(`delete from tick_calls; delete from fetch_attempts where delivery_date = '${D}'; delete from notices where from_name = 'Stan'; delete from runs where delivery_date = '${D}';`);
+  const load = (route, source) => db.query(`insert into runs(route, delivery_date, source) values ($1, $2, $3)`, [route, D, source]);
+  const tick = async () => (await db.query(`select run_sheet_tick_test() t`)).rows[0].t;
+  const starts = async () => (await db.query(`select count(*)::int n from tick_calls where kind = 'fetch'`)).rows[0].n;
+
+  await reset();
+  for (const r of routes.slice(0, 4)) await load(r, 'auto');
+  check('0110: four runs in: it carries on trying', /4 of 5 loaded, fetch started/.test(await tick()) && await starts() === 1);
+  await load('HOWICK13', 'upload');
+  check('0110: the fifth loaded by hand counts: all five are in and no fetch is started', /all 5 runs loaded/.test(await tick()) && await starts() === 1);
+  check('0110: …and nothing more is recorded as dispatched', (await db.query(`select count(*)::int n from fetch_attempts where delivery_date = '${D}' and outcome = 'dispatched'`)).rows[0].n === 1);
+
+  await reset();
+  for (const r of routes) await load(r, 'upload');
+  check('0110: five hand-loaded runs also count', /all 5 runs loaded/.test(await tick()) && await starts() === 0);
+
+  await reset();
+  for (const r of routes.slice(0, 4)) await load(r, 'auto');
+  await load('SPECIAL1', 'special');
+  check('0110: a Special run is not a fifth route', /4 of 5 loaded/.test(await tick()));
+
+  await reset();
+  for (const r of routes.slice(0, 4)) await load(r, 'auto');
+  await db.query(`insert into fetch_attempts (delivery_date, source, outcome, detail) values ($1, 'tick', 'alert', 'totals check')`, [D]);
+  await load('HOWICK13', 'upload');
+  await tick(); await tick();
+  const clear = (await db.query(`select body from notices where from_name = 'Stan'`)).rows;
+  check('0110: after an alert and a hand load: one all-clear notice, worded to be true either way',
+    clear.length === 1 && /the run sheets for .* are in \(/.test(clear[0].body) && !/came in after all/.test(clear[0].body));
+  await reset();
+  await db.exec(`drop function public.run_sheet_tick_test(); drop table tick_calls;`);
+  await db.exec(`set role authenticated;`);
+}
 

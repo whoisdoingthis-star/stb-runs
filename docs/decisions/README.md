@@ -109,6 +109,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0107 | [A correction can replace a catch-up tick made away from the address](0107-corrections-replace-a-catch-up-tick.md) | 2026-12-16 | Accepted |
 | 0108 | [Five UI/UX standards adopted from the 39-tip review](0108-ux-39-tips-review.md) | 2026-12-17 | Accepted |
 | 0109 | [The 0105 database files keep the live Codex rule](0109-0105-sql-keeps-the-codex-rule.md) | 2026-12-17 | Accepted |
+| 0110 | [The evening fetch stops once all five runs are in, however they were loaded](0110-fetch-stops-when-five-runs-are-in-however-loaded.md) | 2026-12-21 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

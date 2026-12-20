@@ -2873,14 +2873,16 @@ begin
   end if;
   if nz::time < time '19:05' and h = 19 then return 'waiting for 19:05'; end if;
 
-  select count(distinct route) into have from runs where delivery_date = d and source = 'auto' and route = any(routes);
+  -- A route is in when a run exists for that route and day, however it got here: the evening fetch ('auto') or loaded by
+  -- hand in the app ('upload'). Decision 0110.
+  select count(distinct route) into have from runs where delivery_date = d and source in ('auto', 'upload') and route = any(routes);
   if have = array_length(routes, 1) then
     -- Landed after an alert: say so, once.
     if exists (select 1 from fetch_attempts where delivery_date = d and outcome = 'alert')
        and not exists (select 1 from fetch_attempts where delivery_date = d and outcome = 'all_clear') then
       insert into fetch_attempts (delivery_date, source, outcome, detail) values (d, 'tick', 'all_clear', 'all runs loaded');
       insert into notices (id, user_id, from_name, body, to_names, expires_at)
-      values (gen_random_uuid(), (select u.id from auth.users u join members m on lower(m.email) = lower(u.email) where m.display_name = 'Mike' limit 1), 'Stan', format('All clear: the run sheets for %s came in after all (%s). No need to tap Get Runs.',
+      values (gen_random_uuid(), (select u.id from auth.users u join members m on lower(m.email) = lower(u.email) where m.display_name = 'Mike' limit 1), 'Stan', format('All clear: the run sheets for %s are in (%s). No need to tap Get Runs.',
               to_char(d, 'Dy DD Mon'), to_char(nz, 'HH12:MIam')), array['Mike'], (d + 1)::timestamp at time zone 'Pacific/Auckland');
     end if;
     return format('%s: all %s runs loaded', d, have);
