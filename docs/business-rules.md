@@ -15,7 +15,7 @@ where it came from. Code references point at where the rule is implemented.
 - An address is identified by `AREA|STREET|NUMBER` (e.g. `HOWICK|UXBRIDGE ROAD|1/71`), the same every day. This is what custom orders, photos and GPS history attach to.
 
 ## Totals must match
-Before a run is saved, the parser checks its totals against the delivery list's own totals and the Key Report's DRAW for each publication. A run that doesn't add up is **never loaded automatically**; the evening fetch fails and says why, and a manual upload asks "Save anyway?". — `js/parser.js`, `fetcher/fetch-run-sheets.mjs`
+Before a run is saved, the parser checks its totals against the delivery list's own totals and the Key Report's DRAW for each publication. A run that doesn't add up **is loaded by the fetch all the same, with a note to the whole team** saying which total is out, so it can be counted at the depot (Mike, 22 Dec 2026: "Add anyway, with a comment or note for the team"; [0112](decisions/0112-load-mismatches-with-a-note-from-2027.md)). A sheet for the wrong day, with a run missing, or that can't be read is not loaded. A manual upload asks "Save anyway?". — `js/parser.js`, `fetcher/rules.mjs`
 
 ## Publications
 **Totals are "items", not "papers"** (Mike, 9 Nov 2026): a run's total mixes newspapers and magazines (WD is Woman's Day), so the app says "115 items", and each publication is listed by name.
@@ -97,7 +97,7 @@ A magazine that misses the normal cutoff is delivered one of two ways, chosen by
 - Either way it comes off that morning's tiles, with a **LATE MAG** note saying where it went; a tile left with nothing on it is not shown. "Magazine" = anything but the Herald and the Sunday Star-Times. The sheet itself is never changed, so a sheet read again keeps the change. Undo puts it back. — `js/late.js`, `late_items`
 
 ## Run sheets every evening (Mike, 11 Dec 2026)
-Stan tries to get tomorrow's run sheets every 15 minutes from 7:05pm until all five runs are in, and keeps retrying until 5am. If they still aren't in at 9:30pm, Mike is told (a notice on Stan's board, and an email from GitHub); if they land later, Stan says all clear. A run loaded by hand counts as in, the same as one the fetch got (Alf, 21 Dec 2026, under Mike's rule above). — `run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md), [0110](decisions/0110-fetch-stops-when-five-runs-are-in-however-loaded.md)
+Stan tries to get tomorrow's run sheets every 15 minutes from 8:27pm (Mike, 22 Dec 2026: "update the timing to load at 8.27pm each evening") until all five runs are in, and keeps retrying until 5am. If they still aren't in at 9:30pm, Mike is told (a notice on Stan's board, and an email from GitHub); if they land later, Stan says all clear. A run loaded by hand counts as in, the same as one the fetch got (Alf, 21 Dec 2026, under Mike's rule above). — `run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md), [0110](decisions/0110-fetch-stops-when-five-runs-are-in-however-loaded.md), [0112](decisions/0112-load-mismatches-with-a-note-from-2027.md)
 
 ## Which day "Get Runs" means
 Before midday NZ: today's runs (being delivered this morning). After midday: tomorrow's. The date can be changed. (Decided 8 Nov 2026)

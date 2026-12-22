@@ -16,9 +16,12 @@
 //   DRY_RUN=1      do everything except save to Supabase
 //   PDF_FILE=path  use a PDF on disk instead of downloading (testing)
 //   TARGET_DATE=YYYY-MM-DD  fetch a specific delivery date (default: tomorrow, NZ time)
-//   FORCE=1        ignore the 19:00-22:00 window and "already fetched"
+//   FORCE=1        ignore the 20:27-22:00 window and "already fetched"
 //   SCHEDULED=1    started by Supabase's scheduler (decision 0092): a sheet that
-//                  isn't ready or doesn't add up is logged and retried, never a failed job
+//                  isn't ready or can't be read is logged and retried, never a failed job
+//
+// A run whose totals don't match is loaded all the same and recorded as
+// loaded_with_mismatch; the database then leaves a note for the team (decision 0112).
 //
 // Every outcome is written to fetch_attempts, which run_sheet_tick() reads to
 // decide whether to alert Mike (decision 0092).
@@ -31,6 +34,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const appJs = (f) => path.join(here, '..', 'js', f);
 const { extractPages, parseReport } = await import(appJs('parser.js'));
 const { runRow, lineRows, changeRecord, sha256Hex } = await import(appJs('rows.js'));
+const { inWindow, sortRuns, describe } = await import('./rules.mjs');
 
 const env = (k, d = '') => (process.env[k] ?? d).toString().trim();
 const BASE = env('RS_BASE_URL', 'https://optimize.routesmart.com');
@@ -38,7 +42,6 @@ const ROUTES = env('RS_ROUTES', 'HOWICK06,HOWICK08,HOWICK10,HOWICK11,HOWICK13').
 const WORKSPACE = Number(env('RS_WORKSPACE', '17'));
 const REPORTS = env('RS_REPORTS', 'NZME Daily Activity.rpt,NZME Delivery List.rpt');
 const TZ = 'Pacific/Auckland';
-const WINDOW = { from: 19, to: 22 };         // NZ hours the schedule acts in
 const LAST_CHANCE = { h: 21, m: 30 };        // after this, a failure emails you
 const OUT = path.join(here, 'out');
 const flag = (k) => /^(1|true|yes)$/i.test(env(k));
@@ -199,7 +202,6 @@ function requestReport(page, body) {
 const now = nzParts();
 const day = targetDate();
 const force = flag('FORCE');
-const inWindow = now.h >= WINDOW.from && now.h < WINDOW.to;
 const lastChance = force || now.h > LAST_CHANCE.h || (now.h === LAST_CHANCE.h && now.m >= LAST_CHANCE.m);
 const sb = flag('DRY_RUN') ? null : await supabase();
 if (!flag('DRY_RUN') && !sb) finish(1, 'SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are not set');
@@ -208,7 +210,7 @@ const scheduled = flag('SCHEDULED');
 
 log(`NZ time ${now.iso} ${String(now.h).padStart(2, '0')}:${String(now.m).padStart(2, '0')}; fetching for ${day.iso} (${day.dow})`);
 
-if (!force && !env('TARGET_DATE') && !env('PDF_FILE') && !inWindow) { setOutput('needed', 'false'); finish(0, `Outside ${WINDOW.from}:00-${WINDOW.to}:00 NZ, nothing to do`); }
+if (!force && !env('TARGET_DATE') && !env('PDF_FILE') && !inWindow(now.h, now.m)) { setOutput('needed', 'false'); finish(0, 'Outside 20:27-22:00 NZ, nothing to do'); }
 if (!force && await alreadyFetched(sb, day.iso)) { setOutput('needed', 'false'); finish(0, `Already fetched all ${ROUTES.length} runs for ${day.iso}`); }
 setOutput('needed', 'true');
 if (flag('CHECK_ONLY')) finish(0, 'A fetch is needed');
@@ -222,13 +224,9 @@ try {
   log(`Sheet fingerprint ${sourceHash.slice(0, 12)}…`);
   const filename = `RouteSmart-${day.iso}.pdf`;
 
-  const byRoute = Object.fromEntries(parsed.routes.map((r) => [r.route, r]));
-  const missing = ROUTES.filter((rt) => !byRoute[rt]);
-  const wrongDate = parsed.routes.filter((r) => r.deliveryDate !== day.iso);
-  if (wrongDate.length) throw Object.assign(new Error(`Sheet is for ${wrongDate[0].deliveryDate}, not ${day.iso} yet`), { retry: true });
-  if (missing.length) throw Object.assign(new Error(`No delivery list for ${missing.join(', ')}`), { retry: true });
+  const { good, mismatch, unread } = sortRuns(parsed, ROUTES, day.iso);
+  const load = [...good, ...mismatch];
 
-  const bad = parsed.routes.filter((r) => !r.ok);
   for (const r of parsed.routes) {
     log(`${r.route}: ${r.summary.lines} addresses, ${r.summary.copies} copies, ${r.ok ? 'totals match' : 'TOTALS DO NOT MATCH'}${r.warnings.length ? `, ${r.warnings.length} note(s)` : ''}`);
   }
@@ -236,20 +234,21 @@ try {
   if (sb) {
     await sb.storage.from('run-sheets').upload(`${day.iso}/${filename}`, pdf, { contentType: 'application/pdf', upsert: true })
       .then(({ error }) => error && log(`(PDF not kept: ${error.message})`));
-    for (const r of parsed.routes.filter((x) => x.ok)) log(`Saved ${r.route} (run ${await saveRun(sb, r, filename)})`);
+    for (const r of load) log(`Saved ${r.route} (run ${await saveRun(sb, r, filename)})`);
   } else {
-    log(`Dry run: would save ${parsed.routes.filter((x) => x.ok).length} run(s)`);
+    log(`Dry run: would save ${load.length} run(s)`);
   }
 
-  // A run whose totals don't match is never loaded automatically: load it by hand after checking.
-  if (bad.length) {
-    const why = `Not loaded, check by hand: ${bad.map((r) => `${r.route} (${r.checks.filter((c) => !c.ok).map((c) => `${c.label}: report ${c.expected}, sheet ${c.got}`).join('; ')})`).join(', ')}`;
+  // Totals that don't match: loaded, and recorded so the database leaves the team a note (decision 0112).
+  if (mismatch.length) await recordAttempt('loaded_with_mismatch', describe(mismatch));
+  if (unread.length) {
+    const why = `Not loaded, check by hand: ${describe(unread)}`;
     await recordAttempt('check_by_hand', why);
     // Supabase's scheduler tries again in 15 minutes and alerts Mike at 21:30 if it's still wrong.
     finish(scheduled ? 0 : 1, why);
   }
-  await recordAttempt('loaded', `${parsed.routes.length} run(s)`);
-  finish(0, `Done: ${parsed.routes.length - bad.length} run(s) ready for ${day.iso}`);
+  if (!mismatch.length) await recordAttempt('loaded', `${load.length} run(s)`);
+  finish(0, `Done: ${load.length} run(s) ready for ${day.iso}${mismatch.length ? `, totals out on ${mismatch.map((r) => r.route).join(', ')}` : ''}`);
 } catch (e) {
   await recordAttempt(e.retry ? 'not_ready' : 'error', e.message);
   // Supabase's scheduler retries every 15 minutes and does the alerting, so its jobs never fail.

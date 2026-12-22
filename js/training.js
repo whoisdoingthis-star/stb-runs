@@ -50,7 +50,7 @@ export const COURSES = {
     steps: [
       '2026-11-19-plan', '2026-11-21-runs-page', '2026-11-12-finish-time', '2026-11-12-assistant', '2026-11-21-own-order',
       '2026-11-21-address-check', '2026-11-28-own-street', '2026-11-30-new-start-street', '2026-11-18-untick', '2026-11-21-your-morning', '2026-11-21-clean-mornings', '2026-11-23-between-runs',
-      '2026-11-19-notice-board', '2026-11-13-ping', '2026-11-28-ping-anyone', '2026-11-28-timer-undo', '2026-11-28-setups', '2026-11-28-tile-notes', '2026-11-28-bags', '2026-11-17-did-you-know', '2026-11-12-ideas', '2026-11-22-whatsnew', '2026-11-14-game', '2026-11-29-stan-look', '2026-12-06-christmas-stan', '2026-12-15-slim-run-header', '2026-12-16-stan-scenes', '2026-12-16-late-mags', '2026-12-17-part-delivered', '2026-12-16-mags-not-late', '2026-12-16-see-photos',
+      '2026-11-19-notice-board', '2026-11-13-ping', '2026-11-28-ping-anyone', '2026-11-28-timer-undo', '2026-11-28-setups', '2026-11-28-tile-notes', '2026-11-28-bags', '2026-11-17-did-you-know', '2026-11-12-ideas', '2026-11-22-whatsnew', '2026-11-14-game', '2026-11-29-stan-look', '2026-12-06-christmas-stan', '2026-12-15-slim-run-header', '2026-12-16-stan-scenes', '2026-12-16-late-mags', '2026-12-17-part-delivered', '2026-12-16-mags-not-late', '2026-12-16-see-photos', '2026-12-22-load-anyway',
       { id: 'school', title: 'Stan’s School', what: 'Any time something in the app changes, there’s a card in What’s new, a lesson here, and often a practice task in Sandbox Stan. New changes also come by email at the end of the day.',
         why: 'So the training is always about the app as it is today, not as it was when someone made a video.',
         covers: ['2026-11-23-school'],
@@ -65,7 +65,7 @@ export const COURSES = {
       { id: 'hello', title: 'Hello, dispatcher', what: 'The dispatch board is where the morning is watched and the record is kept straight: runs, complaints, addresses, people and Stan’s voice.',
         why: 'Drivers make the record; dispatch makes sure it’s complete and answers questions about it.',
         say: "Hello, dispatcher. The dispatch board is where we watch the morning and keep the record straight. Runs, complaints, addresses, people, and my voice. Here's what's on it." },
-      '2026-11-21-dispatch-phone', '2026-11-13-dispatch-tools', '2026-11-17-insights', '2026-11-23-report-card', '2026-11-23-one-letterbox', '2026-11-28-size-watch', '2026-12-11-fetch-watch',
+      '2026-11-21-dispatch-phone', '2026-11-13-dispatch-tools', '2026-11-17-insights', '2026-11-23-report-card', '2026-11-23-one-letterbox', '2026-11-28-size-watch',
       { id: 'close-run', title: 'Closing a run someone else did', what: 'On Runs & sheets, Close run… records who delivered a run outside the app, when it finished, and whether it was on the paper sheet. The drivers leave those stops unticked.',
         why: 'The record has to name whoever was really at the letterbox.',
         say: "When someone outside the app delivers a run, close it on the dispatch board. Runs and sheets, then close run. Choose who did it and when it finished. The drivers leave those stops alone." },

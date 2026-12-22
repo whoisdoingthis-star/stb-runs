@@ -651,9 +651,14 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   const schemaTick = tickDef(fs.readFileSync('sql/schema.sql', 'utf8'));
   const prop = fs.readFileSync('supabase/proposed-for-alf/0110-tick-counts-hand-loaded-runs.sql', 'utf8');
   const back = fs.readFileSync('supabase/proposed-for-alf/0110-tick-counts-hand-loaded-runs-rollback.sql', 'utf8');
-  check('0110: run_sheet_tick in the proposed file is the same as the one in schema.sql', schemaTick !== '' && norm(tickDef(prop)) === norm(schemaTick));
-  check('0110: the rollback file is today’s definition: auto only, the old all-clear words, nothing else changed',
-    norm(tickDef(back)) === norm(schemaTick).replace("source in ('auto', 'upload')", "source = 'auto'").replace('are in (%s)', 'came in after all (%s)').replace(/-- A route is in when.*?Decision 0110\. /, ''));
+  const read = (f) => fs.readFileSync(`supabase/proposed-for-alf/0112-fetch-at-2027-and-mismatch-note${f}.sql`, 'utf8');
+  const noteDef = (t) => (t.match(/create or replace function public\.run_sheet_mismatch_note\(\)[\s\S]*?execute function public\.run_sheet_mismatch_note\(\);/) || [''])[0];
+  const next = read(''), undo = read('-rollback'), schema = fs.readFileSync('sql/schema.sql', 'utf8');
+  check('0112: run_sheet_tick in the proposed file is the same as the one in schema.sql', schemaTick !== '' && norm(tickDef(next)) === norm(schemaTick));
+  check('0112: so are the mismatch note and its trigger', noteDef(schema) !== '' && norm(noteDef(next)) === norm(noteDef(schema)));
+  check('0112: the new schedule is in both, and the rollback puts back today’s', [schema, next].every((f) => f.includes("cron.schedule('run-sheet-fetch', '12,27,42,57 * * * *'")) && undo.includes("cron.schedule('run-sheet-fetch', '5,20,35,50 * * * *'"));
+  check('0112: the rollback definition is today’s: auto only, first try 19:05', norm(tickDef(undo)) === norm(tickDef(back)) && /source = 'auto'/.test(undo) && /time '19:05'/.test(undo));
+  check('0112: both files end in a ROLLBACK dry run and say they cover 0110', [next, undo].every((f) => /\nrollback;[^\n]*\n?$/i.test(f) && /0110/.test(f)));
   check('0110: both files end in a ROLLBACK dry run and keep the server-only grants',
     [prop, back].every((f) => /\nrollback;[^\n]*\n?$/i.test(f) && /revoke execute on function public\.run_sheet_tick\(\) from anon, authenticated/.test(f)));
 
@@ -698,5 +703,59 @@ check('the pinged driver’s phone answers with where it is', (await db.query(`s
   await reset();
   await db.exec(`drop function public.run_sheet_tick_test(); drop table tick_calls;`);
   await db.exec(`set role authenticated;`);
+}
+
+// ---- 8:27pm, and a totals mismatch loads with one note for the team (decision 0112) ----
+{
+  await db.exec(`reset role;`);
+  const schema = fs.readFileSync('sql/schema.sql', 'utf8');
+  const tick = (schema.match(/create or replace function public\.run_sheet_tick\(\)[\s\S]*?\nend \$\$;/) || [''])[0];
+  await db.exec(`
+    create table if not exists auth.users (id uuid primary key, email text);
+    insert into auth.users values ('11111111-1111-1111-1111-111111111111', 'mike@example.com') on conflict do nothing;
+    create or replace function public.run_sheet_call(p_date date, p_kind text, p_reason text default null) returns bigint language sql as $f$ select 1::bigint $f$;`);
+  const at = async (when) => {
+    await db.exec(tick.replace('run_sheet_tick()', 'run_sheet_tick_test()').replace("now() at time zone 'Pacific/Auckland'", `timestamptz '${when}' at time zone 'Pacific/Auckland'`));
+    return (await db.query(`select run_sheet_tick_test() t`)).rows[0].t;
+  };
+  // Summer (NZDT, UTC+13) and winter (NZST, UTC+12): the same NZ clock times.
+  for (const [season, day, next, off] of [['summer', '2027-01-12', '2027-01-13', '+13'], ['winter', '2027-07-13', '2027-07-14', '+12']]) {
+    const nz = (d, t) => `${d} ${t}:00${off}`;
+    check(`0112 ${season}: 20:26 is too early`, /outside 20:27/.test(await at(nz(day, '20:26'))));
+    check(`0112 ${season}: 20:27 starts on tomorrow’s runs`, (await at(nz(day, '20:27'))).startsWith(`${next}: 0 of 5`));
+    check(`0112 ${season}: 23:57 is still tomorrow’s`, (await at(nz(day, '23:57'))).startsWith(`${next}: 0 of 5`));
+    check(`0112 ${season}: 00:12 is the same delivery day, now today`, (await at(nz(next, '00:12'))).startsWith(`${next}: 0 of 5`));
+    check(`0112 ${season}: 04:57 still tries`, (await at(nz(next, '04:57'))).startsWith(`${next}: 0 of 5`));
+    check(`0112 ${season}: 05:00 stops`, /outside 20:27/.test(await at(nz(next, '05:00'))));
+  }
+  await db.exec(`drop function public.run_sheet_tick_test(); delete from fetch_attempts; delete from notices where from_name = 'Stan';`);
+
+  const D = '2026-12-19';
+  const out = (e, g, label = 'NZH: key report draw') => JSON.stringify([{ label: 'NZH: delivery list total', expected: g, got: g, ok: true }, { label, expected: e, got: g, ok: false }]);
+  const run = (route, checks) => db.query(`insert into runs(route, delivery_date, source, checks) values ($1, $2, 'auto', $3)`, [route, D, checks]);
+  const attempt = (outcome) => db.query(`insert into fetch_attempts (delivery_date, source, outcome, detail) values ($1, 'button', $2, 'x')`, [D, outcome]);
+  const notes = async () => (await db.query(`select body, to_names from notices where from_name = 'Stan' order by created_at`)).rows;
+  await db.query(`delete from runs where delivery_date = $1`, [D]);
+  await run('HOWICK13', out(40, 39));
+  await attempt('loaded');
+  check('0112: an ordinary load leaves no note', (await notes()).length === 0);
+  await attempt('loaded_with_mismatch');
+  const n1 = await notes();
+  check('0112: a mismatch leaves one note, for everyone, in plain words', n1.length === 1 && n1[0].to_names === null
+    && n1[0].body === 'HOWICK13 for Sat 19 Dec is loaded, but the totals are out: NZH report says 40, the sheet has 39. Check your count at the depot.');
+  await attempt('loaded_with_mismatch');
+  await db.exec(`update notices set removed_at = now() where from_name = 'Stan'`);
+  await attempt('loaded_with_mismatch');
+  check('0112: the same mismatch is never noted again, even after the note is taken down', (await notes()).length === 1);
+  await run('HOWICK06', out(101, 99, 'Total draw'));
+  await attempt('loaded_with_mismatch');
+  const n2 = await notes();
+  check('0112: a new mismatch gets its own note, without repeating the old one', n2.length === 2 && /^HOWICK06 .*total draw says 101, the sheet has 99\./.test(n2[1].body) && !/HOWICK13/.test(n2[1].body));
+  await db.exec(`delete from fetch_attempts; delete from notices where from_name = 'Stan'; delete from runs where delivery_date = '${D}';`);
+  for (const r of ['HOWICK06', 'HOWICK08', 'HOWICK10', 'HOWICK11', 'HOWICK13']) await run(r, JSON.stringify([1, 2, 3].map((i) => ({ label: `P${i}: key report draw`, expected: 40, got: 39, ok: false }))));
+  await attempt('loaded_with_mismatch'); await attempt('loaded_with_mismatch');
+  const n3 = await notes();
+  check('0112: many mismatches split into notes that fit, each said once', n3.length > 1 && n3.every((n) => n.body.length <= 500) && n3.map((n) => n.body).join(' ').split('is loaded').length === 6);
+  await db.exec(`delete from fetch_attempts; delete from notices where from_name = 'Stan'; delete from runs where delivery_date = '${D}'; set role authenticated;`);
 }
 

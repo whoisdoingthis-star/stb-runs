@@ -88,7 +88,7 @@ When a run has the same letterbox keyed two ways, Stan shows you a card above th
 
 ## Day plan
 For when you know who is working tomorrow (or today).
-1. Pick the **delivery day**. Its run sheets need to be loaded (they arrive from RouteSmart after 7pm).
+1. Pick the **delivery day**. Its run sheets need to be loaded (they arrive from RouteSmart from 8:27pm).
 2. Tick each **driver** who is working, and tick the **helper(s)** riding with them.
 3. Press **Work out the plan**. For each driver you get: when to be at the depot, when the first paper should go out, each run with its times, and when they're all done (10 minutes before the deadline). Underneath is what Stan assumed.
 4. Add a note if you like, then **Send to the phones**. Everyone in the plan sees it from Stan the next time they open the app. **Copy as a message** gives the same plan as text for a group chat.

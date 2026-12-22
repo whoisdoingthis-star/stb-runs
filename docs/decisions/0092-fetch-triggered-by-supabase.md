@@ -1,7 +1,7 @@
 # 0092. Run-sheet fetch triggered by Supabase, retried until it works, with alerts
 
 - **Date:** 2026-12-11
-- **Status:** Accepted (Mike, voice, 11 Dec 2026: "whichever is more stable. But also, I'd like to get a notification if for any reason it doesn't work … or a retry. Just keep retrying.")
+- **Status:** Accepted (Mike, voice, 11 Dec 2026: "whichever is more stable. But also, I'd like to get a notification if for any reason it doesn't work … or a retry. Just keep retrying.") Amended 22 Dec 2026 by [0112](0112-load-mismatches-with-a-note-from-2027.md): decision 1 (first try 20:27, at :12/:27/:42/:57), decision 2 (a totals mismatch is loaded with a note) and decision 6 (GitHub's backup not before 20:27).
 - **Stated by:** Mike, 11 Dec 2026. Number reserved from the registry ([0086](0086-alf-runs-point.md)).
 
 ## Context

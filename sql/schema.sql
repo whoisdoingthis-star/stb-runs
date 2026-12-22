@@ -2813,7 +2813,7 @@ end $$;
 
 -- ---- Run-sheet fetch triggered by Supabase, with alerts (Mike, 11 Dec 2026; docs/decisions/0092-fetch-triggered-by-supabase.md) ----
 -- GitHub's own schedule skipped most evening fetches (none at all on 10 Dec), so
--- Supabase's scheduler now starts the fetch every 15 minutes from 19:05 until
+-- Supabase's scheduler now starts the fetch every 15 minutes from 20:27 (decision 0112) until
 -- 05:00 NZ until tomorrow's five runs are in, alerts Mike at 21:30 if they
 -- aren't, and posts an all-clear if they land later.
 -- Needs one vault secret, created once by hand (never in this file):
@@ -2829,7 +2829,7 @@ create table if not exists public.fetch_attempts (
   delivery_date date not null,
   at            timestamptz not null default now(),
   source        text not null,   -- supabase | github | button (who started it) or tick (Supabase's own bookkeeping)
-  outcome       text not null,   -- dispatched | loaded | not_ready | check_by_hand | error | alert | all_clear | dispatch_failed
+  outcome       text not null,   -- dispatched | loaded | loaded_with_mismatch | not_ready | check_by_hand | error | alert | all_clear | dispatch_failed
   detail        text
 );
 create index if not exists fetch_attempts_day on public.fetch_attempts (delivery_date, at desc);
@@ -2867,11 +2867,10 @@ declare
   have int;
   last_word text;
 begin
-  if h >= 19 then d := nz::date + 1;          -- evening: tomorrow's runs (finalised in RouteSmart by 19:00)
-  elsif h < 5 then d := nz::date;             -- small hours: today's runs, still worth getting
-  else return 'outside 19:00-05:00 NZ';
+  if nz::time >= time '20:27' then d := nz::date + 1;   -- evening: tomorrow's runs, from 8:27pm (decision 0112)
+  elsif h < 5 then d := nz::date;                       -- small hours: today's runs, still worth getting
+  else return 'outside 20:27-05:00 NZ';
   end if;
-  if nz::time < time '19:05' and h = 19 then return 'waiting for 19:05'; end if;
 
   -- A route is in when a run exists for that route and day, however it got here: the evening fetch ('auto') or loaded by
   -- hand in the app ('upload'). Decision 0110.
@@ -2916,11 +2915,67 @@ do $$ begin
   end if;
 end $$;
 
--- Every 15 minutes; run_sheet_tick() decides by NZ time (so daylight saving looks after itself).
+-- A run whose totals don't match is loaded all the same (decision 0112, Mike, 22 Dec 2026): the fetch records
+-- loaded_with_mismatch, and this leaves the whole team (to_names null) one note per day and set of mismatches.
+create or replace function public.run_sheet_mismatch_note() returns trigger
+language plpgsql security definer set search_path = public, auth as $$
+declare
+  day_name text := to_char(new.delivery_date, 'Dy FMDD Mon');
+  until_then timestamptz := (new.delivery_date + 1)::timestamp at time zone 'Pacific/Auckland';
+  who uuid;
+  line text;
+  body text := '';
+  tail constant text := ' Check your count at the depot.';
+begin
+  select u.id into who from auth.users u join members m on lower(m.email) = lower(u.email) where m.display_name = 'Mike' limit 1;
+  for line in
+    select format('%s for %s is loaded, but the totals are out: %s.', r.route, day_name, string_agg(
+             case
+               when c.x->>'label' like '%: key report draw' then format('%s report says %s, the sheet has %s', split_part(c.x->>'label', ':', 1), c.x->>'expected', c.x->>'got')
+               when c.x->>'label' like '%: delivery list total' then format('%s delivery list total says %s, the sheet has %s', split_part(c.x->>'label', ':', 1), c.x->>'expected', c.x->>'got')
+               when c.x->>'label' like '%: not in any report total' then format('the sheet has %s %s, but no report total for it', c.x->>'got', split_part(c.x->>'label', ':', 1))
+               when c.x->>'label' = 'Total draw' then format('total draw says %s, the sheet has %s', c.x->>'expected', c.x->>'got')
+               else c.x->>'label'
+             end, '; ' order by c.n))
+    from runs r, jsonb_array_elements(r.checks) with ordinality c(x, n)
+    where r.delivery_date = new.delivery_date and r.source = 'auto' and c.x->>'ok' = 'false'
+      and r.route = any(array['HOWICK06','HOWICK08','HOWICK10','HOWICK11','HOWICK13'])
+    group by r.route order by r.route
+  loop
+    -- Said already (even if the note has since been taken down): don't say it again.
+    continue when exists (select 1 from notices n where n.from_name = 'Stan' and strpos(n.body, line) > 0);
+    if body <> '' and char_length(body || ' ' || line || tail) > 500 then
+      insert into notices (id, user_id, from_name, body, to_names, expires_at)
+      values (gen_random_uuid(), who, 'Stan', body || tail, null, until_then);
+      body := '';
+    end if;
+    body := case when body = '' then line else body || ' ' || line end;
+  end loop;
+  if body <> '' then
+    insert into notices (id, user_id, from_name, body, to_names, expires_at)
+    values (gen_random_uuid(), who, 'Stan', left(body || tail, 500), null, until_then);
+  end if;
+  return new;
+exception when others then
+  raise warning 'run_sheet_mismatch_note: %', sqlerrm;   -- the attempt is still recorded
+  return new;
+end $$;
+revoke execute on function public.run_sheet_mismatch_note() from public;
+do $$ begin
+  if exists (select 1 from pg_roles where rolname = 'anon') then
+    revoke execute on function public.run_sheet_mismatch_note() from anon, authenticated;
+  end if;
+end $$;
+drop trigger if exists run_sheet_mismatch_note on public.fetch_attempts;
+create trigger run_sheet_mismatch_note after insert on public.fetch_attempts
+  for each row when (new.outcome = 'loaded_with_mismatch') execute function public.run_sheet_mismatch_note();
+
+-- Every 15 minutes (:12/:27/:42/:57, so the first try is 20:27); run_sheet_tick() decides by NZ time (so daylight
+-- saving looks after itself).
 do $$ begin
   if exists (select 1 from pg_namespace where nspname = 'cron') then
     perform cron.unschedule('run-sheet-fetch') where exists (select 1 from cron.job where jobname = 'run-sheet-fetch');
-    perform cron.schedule('run-sheet-fetch', '5,20,35,50 * * * *', 'select public.run_sheet_tick()');
+    perform cron.schedule('run-sheet-fetch', '12,27,42,57 * * * *', 'select public.run_sheet_tick()');
   end if;
 end $$;
 

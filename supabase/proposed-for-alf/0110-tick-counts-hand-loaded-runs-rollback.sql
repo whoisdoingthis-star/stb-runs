@@ -1,3 +1,4 @@
+-- SUPERSEDED: 0112 covers 0110, and has its own rollback file. Don't apply this one.
 -- PROPOSED FOR ALF, not applied. Rollback for decision 0110: puts back run_sheet_tick() as it was before (it counts only
 -- runs whose source is 'auto'). Same text as the function in sql/schema.sql before 0110.
 --

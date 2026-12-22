@@ -1,3 +1,5 @@
+-- SUPERSEDED by 0112-fetch-at-2027-and-mismatch-note.sql, which covers this change. Don't apply this file: it would
+-- put the 19:05 start back.
 -- PROPOSED FOR ALF, not applied. Decision 0110: the run-sheet fetch stops once all five runs are in, however they were loaded.
 -- Same function as in sql/schema.sql (test/sql.mjs checks the two match).
 --

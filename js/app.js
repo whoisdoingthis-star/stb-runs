@@ -1285,7 +1285,7 @@ async function viewHome() {
     planEl._update(runs).finally(() => { if (app.plan?.today && list.isConnected) { drawDuty(runs); paint(); } if (!noticesAsked) { noticesAsked = true; whenNoSheet().then(() => showWhatsNew()).then(() => noticeEl._update()); } if (!summaryAsked) { summaryAsked = true; setTimeout(async () => { if (await showSummary(todays, { settled: true })) summaryEl._update(todays); }, 1500); } });
     if (!runs.length) {
       list.replaceChildren(h('div', { class: 'empty' },
-        boredStan(stanScene('no-runs', app.store.mode === 'shared' ? 'No runs yet. They load themselves from RouteSmart each evening after 7pm.' : 'No runs on this phone yet.')),
+        boredStan(stanScene('no-runs', app.store.mode === 'shared' ? 'No runs yet. They load themselves from RouteSmart each evening from 8:27pm.' : 'No runs on this phone yet.')),
         app.store.mode === 'shared' ? h('button', { class: 'btn primary big', onclick: () => openRefetch() }, 'Get Runs now') : null,
         h('button', { class: `btn big ${app.store.mode === 'shared' ? '' : 'primary'}`, style: 'margin-top:8px', onclick: () => fileInput.click() }, 'Upload a run sheet (PDF)')));
       return;
@@ -1376,7 +1376,7 @@ async function viewHome() {
     const pastDates = Object.keys(past).sort().reverse();
     list.replaceChildren(tabs, ...(homeTab === 'current'
       ? (curDates.length ? curDates.map((d) => daySection(d, cur)) : [h('div', { class: 'empty' }, Object.keys(byDate).some((d) => d >= today)
-        ? boredStan(stanScene('run-complete', 'All done! Finished runs are under History.')) : boredStan(stanScene('no-runs', 'No runs for today or tomorrow yet. They load themselves after 7pm.')))])
+        ? boredStan(stanScene('run-complete', 'All done! Finished runs are under History.')) : boredStan(stanScene('no-runs', 'No runs for today or tomorrow yet. They load themselves from 8:27pm.')))])
       : (pastDates.length ? pastDates.map((d) => daySection(d, past)) : [h('div', { class: 'empty' }, stanSays('Finished runs will show here.'))])));
     }
   }
