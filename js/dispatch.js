@@ -255,7 +255,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     bottom.replaceChildren(...SECTIONS.map((sec) => { const n = sec.key === 'proof' ? open : sec.key === 'setup' ? unplaced : 0;
       return h('a', { href: `#/dispatch/${lastIn(sec)}`, class: sec === here ? 'on' : '', 'aria-current': sec === here ? 'true' : null, onclick: (e) => { e.preventDefault(); go(sec === here ? sec.pages[0][0] : lastIn(sec), null); } },
         h('span', { class: 'dz-bottom-i', 'aria-hidden': 'true' }, sec.icon), h('span', null, sec.label), n ? h('span', { class: `dz-dot ${sec.key === 'proof' ? 'bad' : ''}`, 'aria-label': `${n} to look at` }, n) : null); }));
-    body.replaceChildren(h('h1', { class: 'dz-title' }, tabs.find(([k]) => k === tab)[1]), usageWarning(D.usage, h),
+    body.replaceChildren(h('h1', { class: 'dz-title' }, tabs.find(([k]) => k === tab)[1]), usageWarning(D.usage, h) || '', // '' not null: replaceChildren would print the word
       ({ overview: renderOverview, insights: renderInsights, plan: renderPlan, voice: renderVoice, runs: renderRuns, complaints: renderComplaints, addresses: renderAddresses, locations: renderLocations, policies: renderPolicies, users: renderUsers, history: renderHistory })[tab]());
   };
   const refresh = async () => { await load(); render(); };

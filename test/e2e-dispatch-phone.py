@@ -17,6 +17,7 @@ with sync_playwright() as p:
         pg.goto(f'{BASE}#{t}'); pg.reload(); pg.wait_for_function('window.ready === true'); pg.wait_for_timeout(400)
         w = pg.evaluate('document.documentElement.scrollWidth')
         check(w <= 412, f'{t}: fits the phone width ({w}px)')
+        check('null' not in pg.inner_text('body').split('\n'), f'{t}: no stray "null" on the page')
         if len(sys.argv) > 1: pg.screenshot(path=f'{sys.argv[1]}/{t}.png')
     pg.goto(f'{BASE}#overview'); pg.reload(); pg.wait_for_function('window.ready === true'); pg.wait_for_timeout(400)
     check(pg.locator('.dz-bottom a').count() == 4, 'four sections along the bottom')
