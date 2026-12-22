@@ -43,6 +43,7 @@ import { buildInsights, EARLY_DAYS, duration, runMornings } from './insights.js'
 import { runStats, buildPlan, planText, clockTime } from './dayplan.js';
 import { STAN_LINES, linesToRecord } from './stanlines.js';
 import { playStanClip } from './stanfx.js';
+import { driverChoices, driverName } from './drivers.js';
 import { runDistance, doubledBack, ROAD_FACTOR } from './runkm.js';
 import { DEFAULT_DEADLINES, deadlineFor, runWatch, typicalDuration, summaryText, needsAttention } from './watch.js';
 import { shiftSegments, runOwners, parseLatLng, clock, SEGMENT_LABEL, DUTY_LABEL, currentDuty, autoOffAt, shiftCrews } from './shifts.js';
@@ -1178,20 +1179,22 @@ export async function viewDispatch(ctx, tab = 'overview') {
   }
 
   async function closeRun(r) {
-    let lines; let st;
+    let lines; let st; let past;
     try {
-      [lines, st] = await Promise.all([
+      [lines, st, past] = await Promise.all([
         sb.from('run_lines').select('line_key, address_key').eq('run_id', r.id).then(must),
-        sb.from('line_status').select('line_key, done, outcome').eq('run_id', r.id).then(must)]);
+        sb.from('line_status').select('line_key, done, outcome').eq('run_id', r.id).then(must),
+        // Drivers named on earlier runs, latest first, so a name typed once can be picked next time (decision 0111).
+        sb.from('runs').select('driver').not('driver', 'is', null).order('delivery_date', { ascending: false }).limit(1000).then((x) => x.data || [])]);
     } catch (e) { toast(`Couldn't load the run: ${e.message}`); return; }
     const done = new Set(st.filter((x) => x.done).map((x) => x.line_key));
     const todo = lines.filter((l) => !done.has(l.line_key));
     const futile = st.filter((x) => x.outcome === 'futile').length;
-    const names = D.members.filter((m) => m.active !== false).map((m) => m.display_name);
+    const names = driverChoices(D.members, past);
     const OTHER = '__other';
     const who = h('select', { 'aria-label': 'Driver' }, h('option', { value: '' }, 'Choose…'),
       ...names.map((n) => h('option', { value: n, selected: n === r.driver }, n)), h('option', { value: OTHER }, 'Someone else…'));
-    const other = h('input', { type: 'text', placeholder: 'Their name', hidden: true });
+    const other = h('input', { type: 'text', placeholder: 'Their name', 'aria-label': 'Their name', hidden: true });
     if (r.driver && !names.includes(r.driver)) { who.value = OTHER; other.hidden = false; other.value = r.driver; }
     who.onchange = () => { other.hidden = who.value !== OTHER; if (!other.hidden) other.focus(); };
     const when = h('input', { type: 'datetime-local', value: defaultFinish(r.delivery_date), 'aria-label': 'Finished at' });
@@ -1210,7 +1213,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
       err,
       (close) => h('div', { class: 'dz-actions' },
         h('button', { class: 'btn primary', onclick: async (e) => {
-          const driver = (who.value === OTHER ? other.value : who.value).trim();
+          const driver = who.value === OTHER ? driverName(other.value, names) : who.value;
           const at = when.value ? new Date(when.value) : null;
           const method = paper.checked ? 'paper' : 'app';
           if (!driver) { err.hidden = false; err.textContent = 'Choose who did the run.'; return; }

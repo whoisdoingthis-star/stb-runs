@@ -146,7 +146,7 @@ A Navigate for several stops at once (Google Maps waypoints) and our own floatin
 ## Closing a run
 (Mike, 9 Nov 2026.) While drivers are getting used to the app, some runs are still done on the paper sheet. A dispatcher can **close** a run in Dispatch (Overview or Runs & sheets → *Close run…*):
 
-- **Driver**: who did the run (a family member, or someone else by name). **Finished at**: defaults to 7:00 on the delivery day.
+- **Driver**: who did the run (a family member, or someone else by name). A name typed once is in the list from then on (Mike, 22 Dec 2026; [decision 0111](decisions/0111-closing-a-run-remembers-drivers.md)). **Finished at**: defaults to 7:00 on the delivery day.
 - **On the paper sheet**: every stop not ticked in the app gets a tick from Dispatch, in the driver's name, at the finish time, marked *paper*. Stops already ticked (including couldn't-deliver and short) are left as they are.
 - **In the app**: the run is closed as it is; unticked stops stay unticked.
 - Closing never edits a tick. **Reopen** adds *undone* entries for the paper ticks only; app ticks stay. Every close and reopen is in the dispatch history.

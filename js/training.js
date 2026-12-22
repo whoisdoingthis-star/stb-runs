@@ -69,6 +69,7 @@ export const COURSES = {
       { id: 'close-run', title: 'Closing a run someone else did', what: 'On Runs & sheets, Close run… records who delivered a run outside the app, when it finished, and whether it was on the paper sheet. The drivers leave those stops unticked.',
         why: 'The record has to name whoever was really at the letterbox.',
         say: "When someone outside the app delivers a run, close it on the dispatch board. Runs and sheets, then close run. Choose who did it and when it finished. The drivers leave those stops alone." },
+      '2026-12-22-driver-list',
       { id: 'training', title: 'People and training', what: 'On People, the Training column shows each person’s courses and practice tasks. A new driver starts with Needs training on: they can go on duty as a helper, but not as a driver, until the driver course and its practice are done. You can switch it off for someone who already knows the job.',
         why: 'A new driver’s first real run shouldn’t be the first time they see the hard lines.',
         covers: ['2026-11-23-school'],
