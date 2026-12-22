@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-22-driver-list', date: '2026-12-22', for: ['dispatcher'], idea: 'Mike', title: 'Closing a run remembers new drivers',
+    what: 'When you close a run and the driver isn’t in the list, pick “Someone else…” and type their name. Next time, they’re in the Driver list to choose. Drivers you typed on earlier runs are there already.',
+    why: 'So you don’t type the same names again, and each driver’s name is always spelt the same way.',
+    say: "When you close a run for someone new, type their name once. Next time you close a run, they'll be in the driver list, ready to pick." },
   { id: '2026-12-17-part-delivered', date: '2026-12-17', for: ['driver', 'helper'], title: 'Only some papers went in? Say which',
     what: 'On a stop with two or more papers, tap Problem → Pick what was delivered. Tick what went in. Each one that didn’t needs a reason and where it goes: leave it, later today, tomorrow, or another driver today (they get a note). The stop keeps the time you ticked it.',
     why: 'Mike’s idea: a missing magazine shouldn’t make the stop look late, and it still needs to get there.',
