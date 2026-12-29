@@ -6,6 +6,7 @@ import { syncTraining, cachedTraining } from './training-sync.js';
 const SITE = new URL('../', import.meta.url);
 import { Geo } from './geo.js';
 import { applySequence, moveKeys, mergeOrder } from './sequence.js';
+import { USUAL, pickLabel, setPick, clearPick, waitingForKept, fillKept } from './orderpick.js';
 import { layoutFor, arrange } from './village.js';
 import { isRetailPub, basePub } from './parser.js';
 import { sha256Hex, runComplete, rebundle, keptTicks, deadlineFinishedAt } from './rows.js';
@@ -1760,7 +1761,26 @@ async function viewRun(ids) {
   const hasCustom = (d) => !!S.seq[d.run.route]?.keys?.length;
   // My own order doesn't know an address? It goes where the usual order has it (lesson L-013).
   const usualKeys = (route) => (S.seq[route]?.mine ? app.store.sharedSequence?.(route)?.keys || null : null);
-  const orderedLines = (d) => (S.useCustom ? applySequence(d.lines, S.seq[d.run.route]?.keys, usualKeys(d.run.route)) : d.lines);
+  // Another driver's order, picked for this run (decision 0113). It only changes what this phone shows.
+  S.picks = app.store.orderPicks();
+  S.others = {};
+  const pickOf = (d) => (layoutFor(d.run.route) ? null : S.picks.runs[d.run.id] || null);
+  const inOrder = (d, lines) => { const p = pickOf(d); if (!S.useCustom) return lines;
+    return p ? applySequence(lines, p.keys, p.id === USUAL ? null : app.store.sharedSequence(d.run.route)?.keys || null) : applySequence(lines, S.seq[d.run.route]?.keys, usualKeys(d.run.route)); };
+  const orderedLines = (d) => inOrder(d, d.lines);
+  const savePicks = (v) => { S.picks = v; app.store.saveOrderPicks(v); };
+  const loadOthers = async () => {
+    const routes = [...new Set(S.data.map((d) => d.run.route))].filter((r) => !layoutFor(r));
+    if (!routes.length) return;
+    const others = await app.store.loadOtherOrders(routes);
+    // The usual order is one of the choices for someone who has their own.
+    for (const r of routes) { const u = app.store.sharedSequence(r); if (S.seq[r]?.mine && u?.keys?.length) others[r] = [...(others[r] || []), { id: USUAL, by: u.by, keys: u.keys, at: u.at }]; }
+    S.others = others;
+    const { saved, missing } = fillKept(S.picks, S.data.map((d) => d.run), others);
+    if (saved !== S.picks) savePicks(saved);
+    if (missing.length && !S.toldMissing) { S.toldMissing = true; toast(`The order you keep for ${missing.map((r) => shortRoute(r.route)).join(' + ')} isn’t there just now, so this is your own.`); }
+  };
+  if (waitingForKept(S.picks, data.map((d) => d.run)).length) await loadOthers(); else loadOthers().then(() => render()).catch(() => {});
   let same = {}; app.store.getSetting('address_same').then((v) => { same = v || {}; }).catch(() => {});
   const status = () => statusFrom(S.events);
   const label = data.map((d) => d.run.route).join(' + ');
@@ -1780,8 +1800,36 @@ async function viewRun(ids) {
   // Order switch, right in the run: the family's re-sequenced order or the sheet's original
   // (the sheet's order is always kept; switching changes only what this phone shows).
   const orderSeg = h('div', { class: 'seg order-seg', role: 'group', 'aria-label': 'Delivery order' },
-    h('button', { 'data-v': 'mine', onclick: () => { S.useCustom = true; render(); } }, '↕ Our order'),
-    h('button', { 'data-v': 'sheet', onclick: () => { S.useCustom = false; render(); } }, '📄 Sheet order'));
+    h('button', { 'data-v': 'mine', onclick: () => setOrder('mine') }, '↕ Our order'),
+    h('button', { 'data-v': 'sheet', onclick: () => setOrder('sheet') }, '📄 Sheet order'),
+    h('button', { 'data-v': 'other', onclick: () => pickOrder() }, '👥 Others…'));
+  /** Back to my own order, or the sheet's, for the runs on screen. */
+  function setOrder(v) {
+    let p = S.picks; for (const d of visibleData()) if (pickOf(d)) p = clearPick(p, d.run);
+    if (p !== S.picks) savePicks(p);
+    S.useCustom = v === 'mine'; render();
+  }
+  const orderName = () => {
+    const names = [...new Set(visibleData().map(pickOf).filter(Boolean).map(pickLabel))];
+    if (S.useCustom && names.length) return names.join(' + ');
+    if (!S.data.some((d) => !layoutFor(d.run.route) && hasCustom(d))) return null;
+    return !S.useCustom ? 'Sheet order' : S.data.some((d) => S.seq[d.run.route]?.mine && hasCustom(d)) ? 'My order' : 'Our order';
+  };
+  /** Choose another driver's saved order for a run (decision 0113). */
+  function pickOrder() {
+    const runs = visibleData().filter((d) => (S.others[d.run.route] || []).length);
+    if (!runs.length) { toast('Nobody else has saved their own order for this run yet.'); return; }
+    let keep = runs.some((d) => S.picks.keep[d.run.route]);
+    openSheet('Use another driver’s order', (close) => h('div', { class: 'menu-group' },
+      h('p', { class: 'small muted', style: 'margin:0 0 8px' }, 'Only your phone changes. Their order and your own both stay as they are.'),
+      choiceRow('Use it for', [['run', 'This run only'], ['keep', 'Until I change it']], keep ? 'keep' : 'run', (v) => { keep = v === 'keep'; }),
+      runs.map((d) => [
+        runs.length > 1 ? h('h3', { class: 'small', style: 'margin:12px 0 4px' }, shortRoute(d.run.route)) : null,
+        S.others[d.run.route].map((o) => menuItem(`${S.useCustom && pickOf(d)?.id === o.id ? '✓ ' : ''}${pickLabel(o)}`, () => {
+          savePicks(setPick(S.picks, d.run, o, keep)); S.useCustom = true; close(); render();
+          toast(`${shortRoute(d.run.route)} is in ${o.id === USUAL ? 'the usual order' : pickLabel(o)}${keep ? ' until you change it' : ', for this run only'}.`);
+        }, { hint: o.at ? `Last changed ${fmtStamp(o.at)}` : null }))])));
+  }
   const orderRow = h('div', { class: 'rh-row rh-fold', hidden: true }, orderSeg);
   // ---- the header folds to one slim line (decision 0098), for the people the "Slim header" setting is on for (Mike only at first).
   // Stan's walking strip stays in view folded or open. Tap the line to open; it folds after 8 seconds, on scroll, and on a tick.
@@ -1792,12 +1840,10 @@ async function viewRun(ids) {
   const hdr = { open: false, timer: null, y: 0, at: 0, checks: 0, must: [], geo: null };   // geo is set once the GPS watcher exists
   function updateSlim() {
     if (!slimOn) return;
-    const custom = S.data.some((d) => !layoutFor(d.run.route) && hasCustom(d));
-    const own = S.data.some((d) => S.seq[d.run.route]?.mine && hasCustom(d));
     const locked = tickLocked() ? { text: !onDuty() ? 'Go on duty first' : !startOdoIn() ? 'Odometer first' : 'Location is off' } : false;
     const line = slimLine({ name: data.map((d) => shortRoute(d.run.route)).join(' + '), done: S.progress?.done || 0, total: S.progress?.total || 0,
       gps: { state: hdr.geo?.state, acc: hdr.geo?.last?.acc }, unsent: app.store.mode === 'demo' ? 0 : app.store.pendingCount(),
-      order: custom ? (!S.useCustom ? 'Sheet order' : own ? 'My order' : 'Our order') : null, locked, mustCheck: hdr.must, checks: hdr.checks });
+      order: orderName(), locked, mustCheck: hdr.must, checks: hdr.checks });
     slimTxt.textContent = slimText(line); slimBtn.classList.toggle('alert', line.alert);
     slimBadge.hidden = !line.checks; slimBadge.textContent = `\u{1F50E} ${line.checks}`;
     slimBadge.setAttribute('aria-label', `Stan has ${line.checks} to check`);
@@ -1826,16 +1872,17 @@ async function viewRun(ids) {
     for (const d of visibleData()) {
       if (layoutFor(d.run.route) || started(d)) continue;      // the village has its own fixed order; and once a run is under way Stan keeps quiet
       const route = d.run.route; const lines = orderedLines(d); const name = (k) => { const l = d.lines.find((x) => x.address_key === k); return l ? addrText(l) : k; };
-      const placed = S.useCustom && S.seq[route]?.keys ? new Set(S.seq[route].keys) : null;
+      const pick = S.useCustom ? pickOf(d) : null; const orderKeys = pick ? pick.keys : S.seq[route]?.keys;
+      const placed = S.useCustom && orderKeys ? new Set(orderKeys) : null;
       const soon = new Set(lines.filter((l) => !st[`${l.run_id}::${l.line_key}`]?.done).slice(0, 2).map((l) => l.address_key));   // the current and next stop: a card about one of these must be answered (decision 0098, lesson L-016)
       for (const sx of findStrays(lines, { unplaced: placed ? new Set(lines.filter((l) => !placed.has(l.address_key)).map((l) => l.address_key)) : null })) {
-        const sig = `stray|${route}|${sx.key}|${sx.anchorKey}`; if (seen.has(sig)) continue;
+        const sig = `stray|${route}|${sx.key}|${sx.anchorKey}${pick ? `|${pick.id}` : ''}`; if (seen.has(sig)) continue;
         cards.push(Object.assign(h('div', { class: 'check-card' }, stanOn() ? stan({ pose: 'point', size: 40 }) : null, h('div', { class: 'check-body' },
-          h('div', { class: 'check-say' }, `${name(sx.key)} is ${sx.gap} stops away from the rest of ${titleCase(sx.street)}. Put it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}?`),
+          h('div', { class: 'check-say' }, `${name(sx.key)} is ${sx.gap} stops away from the rest of ${titleCase(sx.street)}${pick ? ` in ${pick.id === USUAL ? 'the usual order' : pickLabel(pick)}. Look out for it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}.` : `. Put it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}?`}`),
           h('div', { class: 'check-acts' },
-            h('button', { class: 'btn small primary', onclick: () => { const before = S.seq[route] || null; const current = orderedLines(d).map((l) => l.address_key); const next = moveKeys(current, [sx.key], sx.anchorKey, sx.after); const merged = mergeOrder(before?.keys, next); const own = app.store.personalOrders || !!before?.mine;
+            pick ? null : h('button', { class: 'btn small primary', onclick: () => { const before = S.seq[route] || null; const current = orderedLines(d).map((l) => l.address_key); const next = moveKeys(current, [sx.key], sx.anchorKey, sx.after); const merged = mergeOrder(before?.keys, next); const own = app.store.personalOrders || !!before?.mine;
               S.seq[route] = { keys: merged, by: app.me.name, at: new Date().toISOString(), mine: own }; S.useCustom = true; app.store.saveSequence(route, merged, app.me.name, { own }); render(); toast(`Moved ${name(sx.key)} next to ${name(sx.anchorKey)}${own ? ', in your own order' : ''}.`); } }, 'Move it'),
-            h('button', { class: 'btn small', onclick: () => leave(sig) }, 'Leave it')))), { rank: 1000 + sx.gap, must: soon.has(sx.key) ? name(sx.key) : null }));   // a drive back costs most: these first
+            h('button', { class: 'btn small', onclick: () => leave(sig) }, pick ? 'Got it' : 'Leave it')))), { rank: 1000 + sx.gap, must: soon.has(sx.key) ? name(sx.key) : null }));   // a drive back costs most: these first
       }
       if (isBoss()) for (const tw of findTwins(d.lines)) {
         const sig = `twin|${tw.key}|${tw.intoKey}`; if (seen.has(sig) || same[tw.key]) continue;
@@ -2523,7 +2570,7 @@ async function viewRun(ids) {
     const lines = d.lines.map((l) => ({ ...l, route: d.run.route }));
     if (layout) return { fixed: true, ...arrange(layout, lines) };
     const groups = [];
-    for (const l of applySequence(lines, S.useCustom ? S.seq[d.run.route]?.keys : null, S.useCustom ? usualKeys(d.run.route) : null)) {
+    for (const l of inOrder(d, lines)) {
       const last = groups[groups.length - 1];
       if (last && last.street === l.street) last.lines.push(l); else groups.push({ type: 'street', street: l.street, lines: [l] });
     }
@@ -2569,7 +2616,7 @@ async function viewRun(ids) {
     for (const { d, groups, fixed } of laid) {
       if (visibleRuns.length > 1 || fixed) {
         out.push(h('div', { class: 'route-divider' }, fixed ? `${shortRoute(d.run.route)} · ${layoutFor(d.run.route).name}` : shortRoute(d.run.route),
-          !fixed && S.useCustom && hasCustom(d) ? ' · your order' : ''));
+          !fixed && S.useCustom && pickOf(d) ? ` · ${pickLabel(pickOf(d))}` : !fixed && S.useCustom && hasCustom(d) ? ' · your order' : ''));
       }
       groups.forEach((g, gi) => {
         const id = `${d.run.id}:${gi}`;
@@ -2615,8 +2662,14 @@ async function viewRun(ids) {
     S.flash = null;
     const custom = S.data.some((d) => !layoutFor(d.run.route) && hasCustom(d));
     orderChip.hidden = true;
-    orderRow.hidden = !custom;
-    for (const b of orderSeg.children) b.setAttribute('aria-pressed', String((b.dataset.v === 'mine') === S.useCustom));
+    const picked = S.useCustom && visibleData().some(pickOf);
+    const canPick = picked || visibleData().some((d) => (S.others[d.run.route] || []).length);
+    orderRow.hidden = !custom && !canPick;
+    const now = picked ? 'other' : S.useCustom && custom ? 'mine' : 'sheet';
+    for (const b of orderSeg.children) b.setAttribute('aria-pressed', String(b.dataset.v === now));
+    orderSeg.children[0].hidden = !custom;
+    orderSeg.children[2].hidden = !canPick;
+    orderSeg.children[2].textContent = picked ? `👥 ${orderName()}` : '👥 Others…';
     const ownOrder = S.data.some((d) => S.seq[d.run.route]?.mine && hasCustom(d));
     orderSeg.firstChild.textContent = ownOrder ? '↕ My order' : '↕ Our order';
     updateSlim();
@@ -2797,11 +2850,12 @@ async function viewRun(ids) {
       (close) => h('div', { class: 'menu-group' },
         choiceRow('Show', [['all', 'All stops'], ['todo', 'To do only']], S.todoOnly ? 'todo' : 'all', (v) => { S.todoOnly = v === 'todo'; render(); }),
         S.data.some((d) => !layoutFor(d.run.route) && hasCustom(d))
-          ? choiceRow('Order', [['mine', 'Our order'], ['sheet', 'Sheet order']], S.useCustom ? 'mine' : 'sheet', (v) => { S.useCustom = v === 'mine'; render(); }) : null,
+          ? choiceRow('Order', [['mine', 'Our order'], ['sheet', 'Sheet order']], S.useCustom && visibleData().some(pickOf) ? 'other' : S.useCustom ? 'mine' : 'sheet', (v) => setOrder(v)) : null,
         bigOn() ? null : choiceRow('Tiles', [['grid', 'Two across'], ['list', 'One per row']], pref('stb-layout', 'grid'), (v) => { setPref('stb-layout', v); render(); }),
         choiceRow('Text', [['normal', 'Normal'], ['big', 'Big']], bigOn() ? 'big' : 'normal', (v) => { if ((v === 'big') !== bigOn()) { toggleBig(); render(); close(); openMenu(); } }),
         choiceRow('Colours', THEMES, pref('stb-theme', 'night'), (v) => { setPref('stb-theme', v); applyTheme(); })),
       (close) => h('div', { class: 'menu-group' },
+        visibleData().some((d) => (S.others[d.run.route] || []).length) ? menuItem('Use another driver’s order…', () => { close(); pickOrder(); }, { hint: 'For this run only, or until you change it' }) : null,
         menuItem('Find an address…', () => { close(); searchRow.hidden = false; search.focus(); }),
         hasMag() ? menuItem('A magazine is late\u2026', () => { close(); runLate(); }, { hint: 'Deliver it tomorrow, or on a Special run later today' }) : null,
         menuItem(stanOn() ? 'Tell Stan an idea\u2026' : 'Send an idea\u2026', () => { close(); openStanChat('run'); }, { hint: 'A tweak, a niggle, something new' }),
@@ -2907,6 +2961,8 @@ async function viewRun(ids) {
     // A long hold is never a tap, even if moving isn't allowed here.
     drag.suppressClick = true;
     clearTimeout(drag.sTimer);
+    const from = S.data.find((d) => d.run.id === el.closest('[data-run]')?.dataset.run); const theirs = from && S.useCustom ? pickOf(from) : null;
+    if (theirs) { toast(`You’re on ${theirs.id === USUAL ? 'the usual order' : pickLabel(theirs)}, so tiles stay put. Go back to your own order at the top to move them.`); return; }
     if (!S.useCustom && S.data.some(hasCustom)) { toast('Switch to “Our order” at the top to move tiles.'); return; }
     if (S.todoOnly || S.query) { toast('Show all stops and close search (⋯ menu) to move tiles, so you can see where they land.'); return; }
     if (el.closest('[data-fixed]')) { toast('This run follows its own layout rules (building order, banks), so tiles can’t be moved here.'); return; }

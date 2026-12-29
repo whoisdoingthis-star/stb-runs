@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-30-another-order', date: '2026-12-30', for: ['driver', 'helper'], idea: 'Mike', title: 'Use another driver’s order',
+    what: 'On a run, tap “👥 Others…” next to My order and Sheet order, and pick whose order to use. It’s for that run only, unless you choose “Until I change it”. Tap My order to go back. Their order and yours don’t change.',
+    why: 'When two of you share a run, use the same order: one starts at each end and you meet in the middle.',
+    say: "Want to do a run the way Lisa does it? Tap Others, at the top of the run, and pick whose order you want. It's just for that run, unless you tell me to keep it. Nobody's saved order changes, not theirs and not yours." },
   { id: '2026-12-22-driver-list', date: '2026-12-22', for: ['dispatcher'], idea: 'Mike', title: 'Closing a run remembers new drivers',
     what: 'When you close a run and the driver isn’t in the list, pick “Someone else…” and type their name. Next time, they’re in the Driver list to choose. Drivers you typed on earlier runs are there already.',
     why: 'So you don’t type the same names again, and each driver’s name is always spelt the same way.',

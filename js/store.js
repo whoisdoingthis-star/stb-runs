@@ -115,6 +115,11 @@ class Base {
   /** A dispatcher's deliberate step: this order becomes the usual one, for everyone who hasn't made their own. */
   async makeUsualOrder(route, keys, by) { LS.set(`stb.seqshared.${route}`, { keys, by, at: new Date().toISOString(), mine: false }); }
   sharedSequence(route) { return LS.get(`stb.seqshared.${route}`, null); }
+  // ---- using another driver's order for a run (js/orderpick.js, decision 0113): the choice stays on this phone ----
+  orderPicks() { return { runs: {}, keep: {}, ...LS.get(`stb.orderpicks.${this.me?.name || ''}`, {}) }; }
+  saveOrderPicks(v) { LS.set(`stb.orderpicks.${this.me?.name || ''}`, v); }
+  /** Other people's saved orders: { route: [{ id, by, keys, at }] }. As last seen on this phone when there's no signal. */
+  async loadOtherOrders(routes) { return Object.fromEntries(routes.map((r) => [r, LS.get(`stb.otherorders.${r}`, []).filter((o) => o.id !== this.me?.id)])); }
   /** opts.own: save as this person's own order (a dispatcher who chose to keep their own, decision 0031). */
   saveSequence(route, keys, by, opts = {}) {
     const v = keys ? { keys, by, at: new Date().toISOString(), mine: this.personalOrders || !!opts.own } : null;
@@ -614,6 +619,14 @@ export class SupabaseStore extends Base {
     } catch {
       return Object.fromEntries(routes.map((r) => [r, this.cachedSeq(r)]));
     }
+  }
+  async loadOtherOrders(routes) {
+    try {
+      const { data, error } = await this.sb.from('person_sequences').select('route, user_id, address_keys, updated_by, updated_at').neq('user_id', this.me.id).in('route', routes).order('updated_by');
+      if (error) throw error;
+      for (const r of routes) LS.set(`stb.otherorders.${r}`, data.filter((d) => d.route === r && d.address_keys?.length).map((d) => ({ id: d.user_id, by: d.updated_by, keys: d.address_keys, at: d.updated_at })));
+    } catch { /* no signal: what this phone last saw */ }
+    return super.loadOtherOrders(routes);
   }
   /** Upload a delivery photo and record it against the address. Returns the stored path. */
   async savePhoto(blob, meta) {
