@@ -1,6 +1,6 @@
 // Using another driver's saved order for a run (decision 0113).
 import assert from 'node:assert/strict';
-import { emptyPicks, setPick, clearPick, fillKept, waitingForKept, pickLabel, USUAL } from '../js/orderpick.js';
+import { emptyPicks, setPick, clearPick, fillKept, waitingForKept, pickLabel, USUAL, setShared } from '../js/orderpick.js';
 const t = (name, fn) => { fn(); console.log('✓', name); };
 const run = (id) => ({ id, route: 'HOWICK06' });
 const lisa = { id: 'u-lisa', by: 'Lisa', keys: ['b', 'a'], at: '2026-12-29' };
@@ -36,4 +36,8 @@ t('labels', () => {
   assert.equal(pickLabel(lisa), 'Lisa’s order');
   assert.equal(pickLabel({ id: USUAL, by: 'Mike' }), 'Usual order');
   assert.equal(pickLabel({ id: 'x', by: 'Stan (proposed, loaded by Claude for Mike)' }), 'Stan’s order');
+});
+t('a run shared from the day plan leaves a kept choice alone, and remembers which end', () => {
+  const s = setShared(setPick(emptyPicks(), run('wed'), lisa, true), run('thu'), { by: 'Mike', keys: ['a', 'b'] }, true);
+  assert.equal(s.keep.HOWICK06, 'u-lisa'); assert.equal(s.runs.thu.flip, true); assert.equal(pickLabel(s.runs.thu), 'Shared order');
 });

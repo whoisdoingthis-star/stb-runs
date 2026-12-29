@@ -90,8 +90,11 @@ When a run has the same letterbox keyed two ways, Stan shows you a card above th
 For when you know who is working tomorrow (or today).
 1. Pick the **delivery day**. Its run sheets need to be loaded (they arrive from RouteSmart after 7pm).
 2. Tick each **driver** who is working, and tick the **helper(s)** riding with them.
-3. Press **Work out the plan**. For each driver you get: when to be at the depot, when the first paper should go out, each run with its times, and when they're all done (10 minutes before the deadline). Underneath is what Stan assumed.
-4. Add a note if you like, then **Send to the phones**. Everyone in the plan sees it from Stan the next time they open the app. **Copy as a message** gives the same plan as text for a group chat.
+3. Under **Runs to plan for**, untick any run you don't want in the plan. Runs already finished start unticked. With two or more drivers ticked, each run has a **Who**: *Stan decides*, one driver, or two who **share it**.
+4. Press **Work out the plan**. For each driver you get: when to be at the depot, when the first paper should go out, each run with its times, and when they're all done (10 minutes before the deadline). Underneath is what Stan assumed.
+5. Add a note if you like, then **Send to the phones**. Everyone in the plan sees it from Stan the next time they open the app. **Copy as a message** gives the same plan as text for a group chat.
+
+**Two drivers on one run.** Pick, say, *Mike and Lisa share it*. They both follow one stop order: one starts at the **top**, the other at the **bottom**, and they meet part-way, so nobody crosses over. Choose **Whose order** and who **Starts at the top**, or leave both on *Stan picks* (the order of whoever has done the run most, and they start at the top). If there are more drivers than runs, Stan suggests sharing by himself. The shared run comes last for both, so they're on it together. Two can share, not three, and Run 8 can't be shared because its order is fixed. ([Decision 0114](decisions/0114-plan-picked-runs-and-share-one.md))
 
 Change who's working and send again, and the new plan replaces the old one and pops up again. A card goes **red** if it is already too late to make the deadline, and says by how much.
 

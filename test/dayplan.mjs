@@ -54,4 +54,31 @@ const T0 = Date.parse('2026-11-23T02:30:00+13:00'); const PR = { startAt: T0, fi
 t('against the plan: half the stops done at the half-hour is on plan, and so is three minutes either way', () => { assert.equal(paceAgainstPlan(PR, 50, 100, T0 + 30 * 60e3).text, 'On plan'); assert.equal(paceAgainstPlan(PR, 50, 100, T0 + 33 * 60e3).text, 'On plan'); assert.equal(paceAgainstPlan(PR, 50, 100, T0 + 27 * 60e3).late, false); });
 t('against the plan: it says the minutes ahead or behind, and only behind counts as late', () => { const a = paceAgainstPlan(PR, 50, 100, T0 + 20 * 60e3); assert.equal(a.text, '10 min ahead'); assert.equal(a.late, false); const b = paceAgainstPlan(PR, 50, 100, T0 + 42 * 60e3); assert.equal(b.text, '12 min behind'); assert.equal(b.late, true); });
 t('against the plan: nothing to say before the first tick, or for a run with no planned times', () => { assert.equal(paceAgainstPlan(PR, 0, 100, T0 + 5e5), null); assert.equal(paceAgainstPlan({ route: 'HOWICK08', during: 'HOWICK10' }, 5, 66, 5e5), null); assert.equal(paceAgainstPlan(null, 5, 66, 5e5), null); });
+// ---- picking runs, and two drivers sharing one (decision 0114, Mike 30 Dec 2026)
+const ORD = { HOWICK06: [{ by: 'Lisa', keys: ['c', 'b', 'a'] }, { by: 'Mike', keys: ['a', 'b', 'c'] }, { by: 'Mike', usual: true, keys: ['b', 'a', 'c'] }] };
+const pair = [{ driver: 'Mike', helpers: [] }, { driver: 'Lisa', helpers: [] }];
+const six = (extra = {}) => buildPlan({ runs: [{ route: 'HOWICK06', stops: 60, ...extra }], crews: pair, stats: S, deadline, depot, usual, orders: ORD });
+t('one run left and two drivers: they share it, on one order, from opposite ends, at the same time', () => {
+  const p = six(); const [m, l] = p.crews; const a = m.runs[0]; const b = l.runs[0];
+  assert.equal(p.crews.length, 2); assert.deepEqual([a.share.end, b.share.end].sort(), ['bottom', 'top']); assert.equal(a.share.with, 'Lisa'); assert.equal(b.share.with, 'Mike'); assert.equal(a.share.order, b.share.order);
+  assert.equal(a.startAt, b.startAt); assert.equal(a.finishAt, b.finishAt); assert.equal(a.finishAt, deadline - BUFFER_MIN * 60e3); assert.equal(a.minutes, 27);   // 50 and 60 minutes alone: 27 together
+  assert.equal(a.stops + b.stops, 60); assert.ok(a.stops > b.stops);   // the quicker driver gets further
+  assert.ok(m.prepMin < 10);   // folding for their part only
+});
+t('whose order they share is the one asked for, and that driver starts at the top unless told otherwise', () => {
+  const p = six({ who: ['Mike', 'Lisa'], orderBy: 'Lisa' }); assert.deepEqual(p.orders.HOWICK06.keys, ['c', 'b', 'a']); assert.equal(p.crews[1].runs[0].share.end, 'top'); assert.equal(p.crews[0].runs[0].share.order, 'Lisa’s order');
+  assert.equal(six({ who: ['Mike', 'Lisa'], orderBy: 'Lisa', lead: 'Mike' }).crews[0].runs[0].share.end, 'top');
+  assert.equal(six({ who: ['Mike', 'Lisa'], orderBy: 'sheet' }).orders.HOWICK06, null);
+});
+t('a run fixed to a driver goes to them, and the rest are shared out', () => {
+  const p = buildPlan({ runs: today.map((r) => (r.route === 'HOWICK13' ? { ...r, who: ['Mike'] } : r)), crews: pair, stats: S, deadline, depot, usual });
+  assert.ok(p.crews[0].runs.some((r) => r.route === 'HOWICK13')); assert.equal(p.crews.flatMap((c) => c.runs).length, 3); assert.ok(!p.crews.some((c) => c.runs.some((r) => r.share)));
+});
+t('a shared run comes last for both, so both are on it together', () => {
+  const p = buildPlan({ runs: today.map((r) => (r.route === 'HOWICK06' ? { ...r, who: ['Mike', 'Lisa'] } : r)), crews: pair, stats: S, deadline, depot, usual, orders: ORD });
+  const last = p.crews.map((c) => c.runs[c.runs.length - 1]); assert.ok(last.every((r) => r.route === 'HOWICK06')); assert.equal(last[0].startAt, last[1].startAt); assert.ok(p.crews.every((c) => c.runs.length === 2));
+});
+t('only two can share a run: a third driver is told there is nothing left', () => { const p = buildPlan({ runs: [today[0]], crews: [...pair, { driver: 'Moana', helpers: [] }], stats: S, deadline, depot, usual }); assert.equal(p.crews.length, 2); assert.equal(p.idle.length, 1); assert.ok(p.assumptions.some((a) => /no run left for/.test(a))); });
+t('a run with a fixed layout is never shared', () => { const p = six({ noShare: true, who: ['Mike', 'Lisa'] }); assert.equal(p.crews.length, 1); assert.deepEqual(p.idle, ['Lisa']); });
+t('the message says who shares and where each starts', () => assert.match(planText(six({ orderBy: 'Lisa' }), { date: '2026-11-20', deadline }), /sharing with Lisa on Lisa’s order: Mike starts at the bottom/));
 console.log(failed ? `${failed} failed` : 'all passed'); process.exit(failed ? 1 : 0);

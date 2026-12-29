@@ -51,6 +51,8 @@ When Mike or Lisa has made a plan in Dispatch, **Stan pops up once** the next ti
 
 Tap **Got it**. The plan stays on the Runs page in a yellow box; tap it to see it again. On the morning, **My runs** is already filled in in that order, so you just tap **Continue**.
 
+**Sharing a run.** If the plan has two of you on one run, it opens in the same order on both phones: one of you starts at the top of the run, the other at the bottom, and you meet part-way. Just follow **Next**. A yellow card at the top says who you're sharing with and how many are left between you. Already started in another order? Nothing moves by itself: tap **Use the shared order** on the card when you're ready. Your own order isn't changed.
+
 ### Going on duty: who's with you?
 **Drivers:** tap **On duty** and the app asks who is helping you.
 1. Tap each helper's name. Someone not on the list? Tap **Other…**, type their name and tap **Add**; they'll be a button next time. On your own? Tap **Just me**. You can't carry on until you've picked.

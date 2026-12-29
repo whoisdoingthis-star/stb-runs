@@ -40,7 +40,9 @@ import { avatar } from './avatars.js';
 import { runMapData, pingText } from './runmap.js';
 import { buildReport, evidenceText, nzDate, reportFileName, reportRef } from './report.js';
 import { buildInsights, EARLY_DAYS, duration, runMornings } from './insights.js';
-import { runStats, buildPlan, planText, clockTime } from './dayplan.js';
+import { runStats, buildPlan, planText, clockTime, shareWords, USUAL_ORDER, SHEET } from './dayplan.js';
+import { layoutFor } from './village.js';
+import { ownerName } from './orderpick.js';
 import { STAN_LINES, linesToRecord } from './stanlines.js';
 import { playStanClip } from './stanfx.js';
 import { driverChoices, driverName } from './drivers.js';
@@ -760,7 +762,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
   }
   // ================= Day plan (decision 0040) =================
   // Who is driving, who is helping, and Stan works out the order and the start times from how long the runs really take.
-  const PLAN = { date: null, crews: null, plan: null, saved: undefined, loading: false, error: null, note: '' };
+  const PLAN = { date: null, crews: null, runs: {}, orders: null, plan: null, saved: undefined, loading: false, error: null, note: '' };
   function renderPlan() {
     const box = h('div', { class: 'dp' });
     const dates = [...new Set(D.runs.map((r) => r.delivery_date))].sort(); const today = nzDate(Date.now());
@@ -770,24 +772,39 @@ export async function viewDispatch(ctx, tab = 'overview') {
     if (!PLAN.crews) PLAN.crews = Object.fromEntries(drivers.map((n) => [n, { on: false, helpers: [] }]));
     for (const n of drivers) PLAN.crews[n] ||= { on: false, helpers: [] };
     const dayRuns = () => D.runs.filter((r) => r.delivery_date === PLAN.date);
+    // Which runs to plan for (decision 0114): the ones still to do are ticked. who: '' = Stan decides, a driver, or two sharing it ("Mike+Lisa").
+    const runCfg = (r) => (PLAN.runs[r.route] ||= { on: !runComplete(r), who: '', order: '', lead: '' });
+    const planned = () => dayRuns().filter((r) => runCfg(r).on);
+    const pairOf = (c) => { const p = c.who.split('+').filter((n) => PLAN.crews[n]?.on); return p.length === 2 ? p : null; };
+    const loadOrders = async () => {
+      const routes = [...new Set(D.runs.filter((r) => r.delivery_date === PLAN.date).map((r) => r.route))]; const out = {};
+      try {
+        const [own, usual] = await Promise.all([sb.from('person_sequences').select('route, address_keys, updated_by').in('route', routes), sb.from('route_sequences').select('route, address_keys, updated_by').in('route', routes)]);
+        for (const x of own.data || []) if (x.address_keys?.length) (out[x.route] ||= []).push({ by: ownerName({ by: x.updated_by }), keys: x.address_keys });
+        for (const x of usual.data || []) if (x.address_keys?.length) (out[x.route] ||= []).push({ by: x.updated_by, usual: true, keys: x.address_keys });
+      } catch { /* the plan falls back to the sheet's order and says so */ }
+      PLAN.orders = out;
+    };
     const dl = () => deadlineFor(PLAN.date, D.deadlines || DEFAULT_DEADLINES);
     const loadSaved = async () => {
       try { const { data, error } = app.store.loadDayPlan ? { data: await app.store.loadDayPlan(PLAN.date) } : await sb.from('day_plans').select('*').eq('delivery_date', PLAN.date).maybeSingle(); if (error) throw error; PLAN.saved = data || null; }
       catch { PLAN.saved = null; }
-      if (PLAN.saved && !PLAN.plan) { for (const c of PLAN.saved.plan.crews || []) if (PLAN.crews[c.driver]) PLAN.crews[c.driver] = { on: true, helpers: [...c.helpers] }; PLAN.note = PLAN.saved.note || ''; }
+      if (PLAN.saved && !PLAN.plan) { for (const c of PLAN.saved.plan.crews || []) if (PLAN.crews[c.driver]) PLAN.crews[c.driver] = { on: true, helpers: [...c.helpers] }; PLAN.note = PLAN.saved.note || ''; for (const r of dayRuns()) { const s = PLAN.saved.plan.setup?.[r.route]; if (s) PLAN.runs[r.route] = { ...s, on: s.on && !runComplete(r) }; } }
       paint();
     };
     const work = async () => {
       const crews = drivers.filter((n) => PLAN.crews[n].on).map((n) => ({ driver: n, helpers: PLAN.crews[n].helpers }));
       if (!crews.length) return toast('Tick at least one driver.');
       if (!dayRuns().length) return toast('No run sheets are loaded for that day yet.');
+      if (!planned().length) return toast('Tick at least one run to plan for.');
       PLAN.loading = true; PLAN.error = null; paint();
       try {
         const from = nzDate(Date.parse(`${PLAN.date}T00:00:00Z`) - 28 * 864e5);
         const rows = await loadInsights(from, PLAN.date);
         const stats = runStats(runMornings(rows.runs.filter((r) => r.delivery_date < PLAN.date), rows.ticks, D.deadlines || DEFAULT_DEADLINES));
-        const runs = dayRuns().map((r) => ({ route: r.route, stops: r.summary?.copies ?? r.summary?.lines }));
-        PLAN.plan = { ...buildPlan({ runs, crews, stats, deadline: dl().at, depot: D.depot?.lat ? D.depot : null, usual: runs.map((r) => r.route).sort() }), date: PLAN.date, deadline: dl().at, madeAt: new Date().toISOString() };
+        await loadOrders();
+        const runs = planned().map((r) => { const c = runCfg(r); return { route: r.route, stops: r.summary?.copies ?? r.summary?.lines, noShare: !!layoutFor(r.route), who: c.who.split('+').filter(Boolean), orderBy: c.order || null, lead: c.lead || null }; });
+        PLAN.plan = { ...buildPlan({ runs, crews, stats, deadline: dl().at, depot: D.depot?.lat ? D.depot : null, usual: runs.map((r) => r.route).sort(), orders: PLAN.orders }), setup: Object.fromEntries(dayRuns().map((r) => [r.route, { ...runCfg(r) }])), date: PLAN.date, deadline: dl().at, madeAt: new Date().toISOString() };
       } catch (e) { PLAN.error = e.message; }
       PLAN.loading = false; paint();
     };
@@ -803,21 +820,31 @@ export async function viewDispatch(ctx, tab = 'overview') {
       return h('div', { class: `dp-card ${lateBy > 0 ? 'late' : ''}` },
         h('h3', null, `${c.driver}${c.helpers.length ? ` with ${c.helpers.join(' and ')}` : ', on their own'}`),
         h('div', { class: 'dp-big' }, h('div', null, h('span', null, 'At the depot by'), h('b', null, clockTime(c.depotAt))), h('div', null, h('span', null, 'First paper by'), h('b', null, clockTime(c.firstPaperAt))), h('div', null, h('span', null, 'All done by'), h('b', null, clockTime(c.finishAt)))),
-        h('table', null, h('tbody', null, c.runs.map((r) => h('tr', null, h('td', null, h('b', null, r.name), r.during ? ` (on the way through ${r.duringName})` : ''), h('td', null, r.during ? '' : `${clockTime(r.startAt)} to ${clockTime(r.finishAt)} · ${r.minutes} min${r.own ? '' : ' (all drivers)'}`))))),
+        h('table', null, h('tbody', null, c.runs.map((r) => h('tr', null, h('td', null, h('b', null, r.name), r.during ? ` (on the way through ${r.duringName})` : '', r.share ? h('div', { class: 'small' }, shareWords(r, c.driver)) : null), h('td', null, r.during ? '' : `${clockTime(r.startAt)} to ${clockTime(r.finishAt)} · ${r.minutes} min${r.own ? '' : ' (all drivers)'}`))))),
         h('p', { class: 'small muted' }, `${duration(c.shiftMin)} in all: ${c.prepMin} min at the depot, ${c.roadMin} min delivering, ${c.travelMin} min between runs.`),
         lateBy > 0 ? h('p', { class: 'dp-late' }, `It’s past the depot time. Starting now, the last paper lands about ${clockTime(Date.now() + c.shiftMin * 60e3)}: ${lateBy} minutes after the deadline.`) : null);
     };
     function paint() {
-      const date = h('select', { 'aria-label': 'Delivery day', onchange: (e) => { PLAN.date = e.target.value; PLAN.plan = null; PLAN.saved = undefined; PLAN.crews = null; render(); } }, dates.filter((d) => d >= today).concat(dates.includes(PLAN.date) || PLAN.date >= today ? [] : [PLAN.date]).map((d) => h('option', { value: d, selected: d === PLAN.date || null }, new Intl.DateTimeFormat('en-NZ', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)))));
+      const date = h('select', { 'aria-label': 'Delivery day', onchange: (e) => { PLAN.date = e.target.value; PLAN.plan = null; PLAN.saved = undefined; PLAN.crews = null; PLAN.runs = {}; PLAN.orders = null; render(); } }, dates.filter((d) => d >= today).concat(dates.includes(PLAN.date) || PLAN.date >= today ? [] : [PLAN.date]).map((d) => h('option', { value: d, selected: d === PLAN.date || null }, new Intl.DateTimeFormat('en-NZ', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' }).format(new Date(`${d}T12:00:00Z`)))));
       const rows = drivers.map((n) => { const c = PLAN.crews[n];
-        return h('div', { class: 'dp-crew' }, h('label', { class: 'dp-name' }, h('input', { type: 'checkbox', checked: c.on || null, onchange: (e) => { c.on = e.target.checked; if (!c.on) c.helpers = []; PLAN.plan = null; paint(); } }), n),
+        return h('div', { class: 'dp-crew' }, h('label', { class: 'dp-name' }, h('input', { type: 'checkbox', checked: c.on || null, onchange: (e) => { c.on = e.target.checked; if (!c.on) { c.helpers = []; for (const x of Object.values(PLAN.runs)) if (x.who.split('+').includes(n)) Object.assign(x, { who: '', order: '', lead: '' }); } PLAN.plan = null; paint(); } }), n),
           c.on ? helpers.map((x) => h('label', null, h('input', { type: 'checkbox', checked: c.helpers.includes(x) || null, onchange: (e) => { for (const k of drivers) PLAN.crews[k].helpers = PLAN.crews[k].helpers.filter((y) => y !== x); if (e.target.checked) c.helpers.push(x); PLAN.plan = null; paint(); } }), `with ${x}`)) : h('span', { class: 'small muted' }, 'not driving')); });
+      const on = drivers.filter((n) => PLAN.crews[n].on); const pairs = on.flatMap((a, i) => on.slice(i + 1).map((b) => `${a}+${b}`));
+      const choose = (label, value, options, set) => h('label', null, h('span', { class: 'small muted' }, label), h('select', { 'aria-label': label, onchange: (e) => { set(e.target.value); PLAN.plan = null; paint(); } }, options.map(([v, t]) => h('option', { value: v, selected: v === value || null }, t))));
+      const runRows = dayRuns().sort((a, b) => a.route.localeCompare(b.route)).map((r) => { const c = runCfg(r); const pair = pairOf(c); const own = (PLAN.orders?.[r.route] || []);
+        return h('div', { class: `dp-crew dp-run ${c.on ? '' : 'off'}` },
+          h('label', { class: 'dp-name' }, h('input', { type: 'checkbox', checked: c.on || null, onchange: (e) => { c.on = e.target.checked; PLAN.plan = null; paint(); } }), shortRoute(r.route), h('span', { class: 'small muted' }, runComplete(r) ? `done${r.driver || r.tickedBy ? ` by ${r.driver || r.tickedBy}` : ''}` : `${r.summary?.lines || 0} stops`)),
+          c.on && on.length > 1 ? choose('Who', c.who, [['', 'Stan decides'], ...on.map((n) => [n, n]), ...(layoutFor(r.route) ? [] : pairs.map((p) => [p, `${p.replace('+', ' and ')} share it`]))], (v) => Object.assign(c, { who: v, order: '', lead: '' })) : null,
+          c.on && pair ? choose('Whose order', c.order, [['', 'Stan picks'], ...own.filter((o) => !o.usual).map((o) => [o.by, `${o.by}’s order`]), ...(own.some((o) => o.usual) ? [[USUAL_ORDER, 'The usual order']] : []), [SHEET, 'Sheet order']], (v) => { c.order = v; }) : null,
+          c.on && pair ? choose('Starts at the top', c.lead, [['', 'Stan picks'], ...pair.map((n) => [n, n])], (v) => { c.lead = v; }) : null); });
       const shown = PLAN.plan || PLAN.saved?.plan; const note = h('textarea', { rows: 2, placeholder: 'A note for the crew (optional), e.g. “Papers are due at the depot at 2:15”', style: 'width:100%;max-width:720px' }, PLAN.note);
       note.addEventListener('input', () => { PLAN.note = note.value; });
       box.replaceChildren(...[
-        h('p', { class: 'muted', style: 'max-width:760px' }, 'Tick who is driving and who is helping them. Stan works out who takes which runs, the order, and when to be at the depot, from how long each run has really taken over the last four weeks.'),
+        h('p', { class: 'muted', style: 'max-width:760px' }, 'Tick who is driving and who is helping them, and the runs still to do. Two drivers can share a run: both follow one order, one from each end. Stan works out who takes which runs, the order, and when to be at the depot, from how long each run has really taken over the last four weeks.'),
         h('div', { class: 'ins-dates' }, h('label', null, 'Delivery day ', date), h('span', { class: 'small muted' }, `${dayRuns().length} run${dayRuns().length === 1 ? '' : 's'} loaded · deadline ${clockTime(dl().at)}`)),
         h('div', { class: 'dp-crews' }, rows, drivers.length ? null : h('p', { class: 'muted' }, 'Nobody is marked as a driver yet: see People.')),
+        runRows.length ? h('h3', { class: 'dp-h' }, 'Runs to plan for') : null,
+        runRows.length ? h('div', { class: 'dp-crews dp-runs' }, runRows) : null,
         h('button', { class: 'btn primary', onclick: work, disabled: PLAN.loading || null }, PLAN.loading ? 'Working it out…' : 'Work out the plan'),
         PLAN.error ? h('div', { class: 'banner bad' }, `Couldn’t work it out: ${PLAN.error}`) : null,
         PLAN.saved && !PLAN.plan ? h('div', { class: 'banner dp-sent' }, `This plan was sent to the phones by ${PLAN.saved.updated_by || 'someone'} at ${clockTime(PLAN.saved.updated_at)} on ${new Intl.DateTimeFormat('en-NZ', { day: 'numeric', month: 'short', timeZone: 'Pacific/Auckland' }).format(new Date(PLAN.saved.updated_at))}.${PLAN.saved.note ? ` Note: ${PLAN.saved.note}` : ''}`) : null,
@@ -829,7 +856,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
           h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(planText(shown, { date: shown.date || PLAN.date, deadline: shown.deadline })); toast('Copied.'); } catch { toast('Couldn’t copy.'); } } }, 'Copy as a message')) : null,
       ].filter(Boolean));
     }
-    paint(); if (PLAN.saved === undefined) loadSaved();
+    paint(); if (PLAN.saved === undefined) loadSaved(); if (!PLAN.orders) loadOrders().then(paint);
     return box;
   }
   function renderInsights() {
