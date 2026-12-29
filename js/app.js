@@ -1758,6 +1758,7 @@ async function viewRun(ids) {
   app.store.loadTileNotes([...new Set(data.flatMap((d) => d.lines.map((l) => l.address_key)))]).then((n) => { S.notes = n || {}; if (Object.keys(S.notes).length) render(); }).catch(() => {});
   app.store.loadDestinations([...new Set(data.flatMap((d) => d.lines.map((l) => l.address_key)))]).then((d) => { S.dest = d || {}; }).catch(() => {});
   for (const r of new Set(data.map((d) => d.run.route))) if (layoutFor(r)) S.codes[r] = await app.store.loadAccessCodes(r);
+  const visibleData = () => (S.show === 'all' ? S.data : S.data.filter((d) => d.run.id === S.show));
   const hasCustom = (d) => !!S.seq[d.run.route]?.keys?.length;
   // My own order doesn't know an address? It goes where the usual order has it (lesson L-013).
   const usualKeys = (route) => (S.seq[route]?.mine ? app.store.sharedSequence?.(route)?.keys || null : null);
@@ -2843,7 +2844,6 @@ async function viewRun(ids) {
   }
 
   // ---- the ⋯ menu: everything that isn't ticking lives here
-  const visibleData = () => (S.show === 'all' ? S.data : S.data.filter((d) => d.run.id === S.show));
   function openMenu() {
     const hasLayout = data.some((d) => layoutFor(d.run.route));
     openSheet('Run options',

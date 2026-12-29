@@ -28,7 +28,7 @@ with sync_playwright() as p:
     page.evaluate("(s) => { localStorage.clear(); for (const [k, v] of Object.entries(s)) localStorage.setItem(k, typeof v === 'string' ? v : JSON.stringify(v)); }", seed)
     def open_run(r):
         page.goto('http://localhost:8765/#/'); page.goto(f'http://localhost:8765/#/r/{r}'); page.reload()
-        page.wait_for_selector('.splash', state='detached', timeout=8000); page.wait_for_selector('.tile'); page.wait_for_timeout(500)
+        page.wait_for_selector('.splash', state='detached', timeout=8000); page.wait_for_selector('.tile', timeout=8000); page.wait_for_timeout(500)
         for _ in range(4):
             if page.locator('.sheet-backdrop').count(): page.keyboard.press('Escape'); page.wait_for_timeout(300)
     order = lambda: [int(k.split('|')[-1]) for k in page.eval_on_selector_all('.tile', 'ts => ts.map(t => t.dataset.addr)')]
@@ -64,5 +64,11 @@ with sync_playwright() as p:
     check('kept: another run on the route opens in her order', order() == lisa, order())
     page.click('.order-seg [data-v=sheet]'); page.wait_for_timeout(300)
     check('Sheet order works from there', order() == sheet and 'Sheet order' in pressed(), order())
+    # The same with the slim header on (lesson L-024: only Mike had it, and his runs would not open).
+    page.evaluate("localStorage.setItem('stb-slim-header', 'on')")
+    try:
+        open_run('b'); page.click('.rh-slim'); page.wait_for_timeout(300); pick()
+        check('slim header: the run opens, and her order can be picked', order() == lisa and 'Lisa’s order' in page.inner_text('.rh-slim'), page.inner_text('.rh-slim'))
+    except Exception as e: check('slim header: the run opens, and her order can be picked', False, str(e)[:120])
     check('no page errors', not errors, errors)
 sys.exit(1 if fails else 0)
