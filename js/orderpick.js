@@ -8,6 +8,7 @@
 //   id = the other person's user id, or USUAL for the usual order.
 
 export const USUAL = 'usual';
+export const PLAN = 'plan';   // the one order two drivers share a run on, from the day plan (decision 0114)
 const KEEP_RUNS = 30;
 
 export const emptyPicks = () => ({ runs: {}, keep: {} });
@@ -15,7 +16,9 @@ export const emptyPicks = () => ({ runs: {}, keep: {} });
 /** The name to show for a saved order: "Stan (proposed, loaded by …)" is just "Stan". */
 export const ownerName = (o) => String(o?.by || '').replace(/\s*\(.*$/, '').trim() || 'Someone';
 /** "Lisa’s order", or "Usual order". */
-export const pickLabel = (o) => (o?.id === USUAL ? 'Usual order' : `${ownerName(o)}’s order`);
+export const pickLabel = (o) => (o?.id === PLAN ? 'Shared order' : o?.id === USUAL ? 'Usual order' : `${ownerName(o)}’s order`);
+/** The same, in the middle of a sentence. */
+export const pickWords = (o) => (o?.id === PLAN ? 'the shared order' : o?.id === USUAL ? 'the usual order' : pickLabel(o));
 
 /** Pick `order` for one run. `keep`: also for this route from now on; otherwise the next run is back to my own. */
 export function setPick(saved, run, order, keep = false) {
@@ -24,6 +27,13 @@ export function setPick(saved, run, order, keep = false) {
   const kept = { ...saved.keep }; delete kept[run.route];
   if (keep) kept[run.route] = order.id;
   return { runs: Object.fromEntries(Object.entries(runs).slice(-KEEP_RUNS)), keep: kept };
+}
+
+/** The day plan's shared order for one run, read from the bottom for whoever starts there. Leaves any kept choice for the route alone. */
+export function setShared(saved, run, order, fromBottom) {
+  const next = setPick({ ...saved, keep: {} }, run, { id: PLAN, by: order?.by, keys: order?.keys || null });
+  next.runs[run.id].flip = !!fromBottom;
+  return { runs: next.runs, keep: saved.keep };
 }
 
 /** Back to my own (or the sheet's) order for one run, and stop keeping anyone else's for its route. */

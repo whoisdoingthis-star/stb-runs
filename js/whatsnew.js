@@ -15,6 +15,14 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-30-plan-pick-runs', date: '2026-12-30', for: ['dispatcher'], idea: 'Mike', title: 'Day plan: pick the runs, share a run',
+    what: 'On Day plan, tick the runs you want in the plan; finished ones start unticked. For each run, let Stan decide who does it, pick a driver, or pick two who share it. You can choose whose order they use and who starts at the top.',
+    why: 'Some mornings only one run is left and two of you are doing it.',
+    say: "You can now pick which runs go in the plan. Only one left, and two of you? Choose who's sharing it, and I'll put you both on the same order, one from each end." },
+  { id: '2026-12-30-share-a-run', date: '2026-12-30', for: ['driver', 'helper'], idea: 'Mike', title: 'Two of you on one run',
+    what: 'When the plan has two drivers sharing a run, it opens in one order on both phones. One starts at the top, the other at the bottom, and you meet part-way. Just follow Next. A card shows how many are left between you.',
+    why: 'On two different orders you’d cross over and double back.',
+    say: "Sharing a run? I'll put you both on the same order. One starts at the top, the other at the bottom, and you meet part-way. Just follow Next, and I'll show you how many are left between you." },
   { id: '2026-12-30-another-order', date: '2026-12-30', for: ['driver', 'helper'], idea: 'Mike', title: 'Use another driver’s order',
     what: 'On a run, tap “👥 Others…” next to My order and Sheet order, and pick whose order to use. It’s for that run only, unless you choose “Until I change it”. Tap My order to go back. Their order and yours don’t change.',
     why: 'When two of you share a run, use the same order: one starts at each end and you meet in the middle.',

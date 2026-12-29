@@ -6,7 +6,7 @@ import { syncTraining, cachedTraining } from './training-sync.js';
 const SITE = new URL('../', import.meta.url);
 import { Geo } from './geo.js';
 import { applySequence, moveKeys, mergeOrder } from './sequence.js';
-import { USUAL, pickLabel, setPick, clearPick, waitingForKept, fillKept } from './orderpick.js';
+import { USUAL, PLAN, pickLabel, pickWords, setShared, setPick, clearPick, waitingForKept, fillKept } from './orderpick.js';
 import { layoutFor, arrange } from './village.js';
 import { isRetailPub, basePub } from './parser.js';
 import { sha256Hex, runComplete, rebundle, keptTicks, deadlineFinishedAt } from './rows.js';
@@ -1005,6 +1005,7 @@ function openPlan({ row, part, today, lined }) {
     part.role === 'driver' && part.helpers.length ? `When you tap On duty I’ll ask who’s with you. ${listNames(part.helpers)} ${part.helpers.length > 1 ? 'are' : 'is'} already ticked. Then tap Prepping at the depot, and Leaving the depot now when you drive off.` : null,
     part.role === 'driver' && !part.helpers.length ? 'I’ve allowed time at the depot for folding and bagging before you leave.' : null,
     part.role === 'helper' ? `${part.driver} drives. You fold and bag on the way, and take the letterboxes on your side.` : null,
+    ...part.runs.filter((r) => r.share).map((r) => `${r.name} opens in ${r.share.order} on both phones. ${part.role === 'driver' ? 'You start' : `${part.driver} starts`} at the ${r.share.end}, ${r.share.with} at the ${r.share.end === 'top' ? 'bottom' : 'top'}. Follow Next and you’ll meet part-way.`),
     ...(p.news || [])].filter(Boolean);
   const close = openSheet('Stan’s plan',
     h('div', { class: 'plan-pop' },
@@ -1014,7 +1015,7 @@ function openPlan({ row, part, today, lined }) {
         h('div', null, h('span', null, 'First paper by'), h('b', null, t(part.firstPaperAt))),
         h('div', null, h('span', null, 'All done by'), h('b', null, t(part.finishAt)))),
       p.deadline ? h('p', { class: 'muted plan-dl' }, `The deadline is ${t(p.deadline)}. ${main.length > 1 ? `${main.length} runs` : 'One run'}${part.runs.length > main.length ? `, with ${listNames(part.runs.filter((r) => r.during).map((r) => r.name))} dropped off on the way` : ''}.`) : null,
-      h('ol', { class: 'plan-runs' }, part.runs.map((r) => h('li', null, h('b', null, r.name), h('span', null, r.during ? `on the way through ${r.duringName}` : `${t(r.startAt)} to ${t(r.finishAt)}`)))),
+      h('ol', { class: 'plan-runs' }, part.runs.map((r) => h('li', null, h('b', null, r.name), h('span', null, r.during ? `on the way through ${r.duringName}` : `${t(r.startAt)} to ${t(r.finishAt)}`, r.share ? h('span', { class: 'plan-share' }, `with ${r.share.with}, from the ${r.share.end}`) : null)))),
       row.note ? h('p', { class: 'plan-note' }, `${row.updated_by || 'Dispatch'} says: ${row.note}`) : null,
       setUp.length ? h('div', { class: 'plan-setup' }, h('div', { class: 'stan-card-h' }, 'What I’ve set up'), h('ul', null, setUp.map((x) => h('li', null, x)))) : null,
       h('button', { class: 'btn primary big', onclick: () => close() }, 'Got it')));
@@ -1766,6 +1767,7 @@ async function viewRun(ids) {
   S.others = {};
   const pickOf = (d) => (layoutFor(d.run.route) ? null : S.picks.runs[d.run.id] || null);
   const inOrder = (d, lines) => { const p = pickOf(d); if (!S.useCustom) return lines;
+    if (p?.flip) return [...applySequence(lines, p.keys, app.store.sharedSequence(d.run.route)?.keys || null)].reverse();   // two drivers, one order: this one starts at the bottom
     return p ? applySequence(lines, p.keys, p.id === USUAL ? null : app.store.sharedSequence(d.run.route)?.keys || null) : applySequence(lines, S.seq[d.run.route]?.keys, usualKeys(d.run.route)); };
   const orderedLines = (d) => inOrder(d, d.lines);
   const savePicks = (v) => { S.picks = v; app.store.saveOrderPicks(v); };
@@ -1827,7 +1829,7 @@ async function viewRun(ids) {
         runs.length > 1 ? h('h3', { class: 'small', style: 'margin:12px 0 4px' }, shortRoute(d.run.route)) : null,
         S.others[d.run.route].map((o) => menuItem(`${S.useCustom && pickOf(d)?.id === o.id ? '✓ ' : ''}${pickLabel(o)}`, () => {
           savePicks(setPick(S.picks, d.run, o, keep)); S.useCustom = true; close(); render();
-          toast(`${shortRoute(d.run.route)} is in ${o.id === USUAL ? 'the usual order' : pickLabel(o)}${keep ? ' until you change it' : ', for this run only'}.`);
+          toast(`${shortRoute(d.run.route)} is in ${pickWords(o)}${keep ? ' until you change it' : ', for this run only'}.`);
         }, { hint: o.at ? `Last changed ${fmtStamp(o.at)}` : null }))])));
   }
   const orderRow = h('div', { class: 'rh-row rh-fold', hidden: true }, orderSeg);
@@ -1862,6 +1864,34 @@ async function viewRun(ids) {
   if (slimOn) window.addEventListener('scroll', onHdrScroll, { passive: true });
   const body = h('div', { class: 'runbody' });
   // ---- Stan's check of the addresses before the run is driven (decision 0055): suggestions only ----
+  // ---- Two drivers on one run, from the day plan (decision 0114): both on one order, one from each end ----
+  const shareSlot = h('div', { class: 'check-slot' });
+  S.share = {};
+  const useShared = (d) => { const s = S.share[d.run.id]; savePicks(setShared(S.picks, d.run, s.order, s.end === 'bottom')); S.useCustom = true; };
+  app.store.loadDayPlans().then(async (plans) => {
+    const { myPart } = await import('./dayplan.js');
+    for (const d of S.data) {
+      const row = plans.find((p) => p.delivery_date === d.run.delivery_date); const part = row && myPart(row.plan, app.me?.name);
+      const pr = part?.runs.find((r) => r.route === d.run.route && r.share); if (!pr || layoutFor(d.run.route)) continue;
+      S.share[d.run.id] = { ...pr.share, orderName: pr.share.order, order: row.plan.orders?.[d.run.route] || null, driver: part.driver, helping: part.role === 'helper' };
+      // Goes on by itself once per plan, and never under a driver who has already started this run in another order.
+      const key = `stb.shared.${app.me?.name}.${d.run.id}`; const started = S.events.some((e) => e.run_id === d.run.id && e.done && e.user_name === app.me?.name);
+      if (pref(key, '') !== row.updated_at && !started) useShared(d);
+      setPref(key, row.updated_at);
+    }
+    if (Object.keys(S.share).length) render();
+  }).catch(() => {});
+  function drawShare(st) {
+    shareSlot.replaceChildren(...visibleData().filter((d) => S.share[d.run.id]).map((d) => {
+      const s = S.share[d.run.id]; const lines = orderedLines(d); const left = lines.filter((l) => !st[`${l.run_id}::${l.line_key}`]?.done).length;
+      if (!left) return null;
+      const on = S.useCustom && pickOf(d)?.id === PLAN; const whose = s.helping ? `${s.driver} starts` : 'You start';
+      return h('div', { class: 'check-card share-card' }, stanOn() ? stan({ pose: 'point', size: 40 }) : null, h('div', { class: 'check-body' },
+        h('div', { class: 'check-say' }, `${s.helping ? `${s.driver} is` : 'You’re'} sharing ${shortRoute(d.run.route)} with ${s.with}, on ${s.orderName}. `,
+          on ? `${whose} at the ${s.end}, ${s.with} at the ${s.end === 'top' ? 'bottom' : 'top'}. ${left} left between you.` : `Right now this phone is on another order, so you could cross over.`),
+        on ? null : h('div', { class: 'check-acts' }, h('button', { class: 'btn small primary', onclick: () => { useShared(d); render(); window.scrollTo({ top: 0 }); } }, 'Use the shared order'))));
+    }).filter(Boolean));
+  }
   const checkSlot = h('div', { class: 'check-slot' });
   const okKey = 'stb.check.ok'; const okd = () => { try { return JSON.parse(localStorage.getItem(okKey) || '[]'); } catch { return []; } };
   const leave = (sig) => { try { localStorage.setItem(okKey, JSON.stringify([...okd().filter((x) => x !== sig), sig].slice(-400))); } catch { /* private mode */ } drawCheck(); };
@@ -1878,7 +1908,7 @@ async function viewRun(ids) {
       for (const sx of findStrays(lines, { unplaced: placed ? new Set(lines.filter((l) => !placed.has(l.address_key)).map((l) => l.address_key)) : null })) {
         const sig = `stray|${route}|${sx.key}|${sx.anchorKey}${pick ? `|${pick.id}` : ''}`; if (seen.has(sig)) continue;
         cards.push(Object.assign(h('div', { class: 'check-card' }, stanOn() ? stan({ pose: 'point', size: 40 }) : null, h('div', { class: 'check-body' },
-          h('div', { class: 'check-say' }, `${name(sx.key)} is ${sx.gap} stops away from the rest of ${titleCase(sx.street)}${pick ? ` in ${pick.id === USUAL ? 'the usual order' : pickLabel(pick)}. Look out for it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}.` : `. Put it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}?`}`),
+          h('div', { class: 'check-say' }, `${name(sx.key)} is ${sx.gap} stops away from the rest of ${titleCase(sx.street)}${pick ? ` in ${pickWords(pick)}. Look out for it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}.` : `. Put it ${sx.after ? 'after' : 'before'} ${name(sx.anchorKey)}?`}`),
           h('div', { class: 'check-acts' },
             pick ? null : h('button', { class: 'btn small primary', onclick: () => { const before = S.seq[route] || null; const current = orderedLines(d).map((l) => l.address_key); const next = moveKeys(current, [sx.key], sx.anchorKey, sx.after); const merged = mergeOrder(before?.keys, next); const own = app.store.personalOrders || !!before?.mine;
               S.seq[route] = { keys: merged, by: app.me.name, at: new Date().toISOString(), mine: own }; S.useCustom = true; app.store.saveSequence(route, merged, app.me.name, { own }); render(); toast(`Moved ${name(sx.key)} next to ${name(sx.anchorKey)}${own ? ', in your own order' : ''}.`); } }, 'Move it'),
@@ -2580,6 +2610,7 @@ async function viewRun(ids) {
   function render() {
     try { drawCheck(); } catch { checkSlot.replaceChildren(); }
     const st = status();
+    try { drawShare(st); } catch { shareSlot.replaceChildren(); }
     const isDone = (l) => !!st[`${l.run_id}::${l.line_key}`]?.done;
     const visibleRuns = S.show === 'all' ? S.data : S.data.filter((d) => d.run.id === S.show);
     const laid = visibleRuns.map((d) => ({ d, ...groupsFor(d) }));
@@ -2934,6 +2965,7 @@ async function viewRun(ids) {
       searchRow,
       walk?.el,
       fbFill),
+    shareSlot,
     checkSlot,
     body,
     daPanel,
@@ -2962,7 +2994,7 @@ async function viewRun(ids) {
     drag.suppressClick = true;
     clearTimeout(drag.sTimer);
     const from = S.data.find((d) => d.run.id === el.closest('[data-run]')?.dataset.run); const theirs = from && S.useCustom ? pickOf(from) : null;
-    if (theirs) { toast(`You’re on ${theirs.id === USUAL ? 'the usual order' : pickLabel(theirs)}, so tiles stay put. Go back to your own order at the top to move them.`); return; }
+    if (theirs) { toast(`You’re on ${pickWords(theirs)}, so tiles stay put. Go back to your own order at the top to move them.`); return; }
     if (!S.useCustom && S.data.some(hasCustom)) { toast('Switch to “Our order” at the top to move tiles.'); return; }
     if (S.todoOnly || S.query) { toast('Show all stops and close search (⋯ menu) to move tiles, so you can see where they land.'); return; }
     if (el.closest('[data-fixed]')) { toast('This run follows its own layout rules (building order, banks), so tiles can’t be moved here.'); return; }

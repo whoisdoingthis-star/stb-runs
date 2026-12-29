@@ -239,6 +239,7 @@ Rules attached to exactly one group, operating location, service location or add
 - **Spares** (Mike, 20 Nov 2026): there are usually 2 to 3 spare Heralds before and after a weekday run, and many more spare Sunday Star-Times on a Sunday. The counts may not show anything yet, but are worth capturing for later. Only drivers are asked; a helper never is. Spares are counted for the Herald and the Sunday Star-Times, not magazines.
 - **Standing rules live on the notice board, pinned** (20 Nov 2026). The rule itself is whatever the family pins; the app doesn't enforce it.
 - **Notices** (Mike, 19 Nov 2026): anyone can leave a note for everyone or for chosen people. It is shown until acknowledged; who has acknowledged is visible to all. Notes are taken down, never deleted. They are not an alarm: nothing reaches a phone until the app is opened.
+- **Two drivers sharing a run follow one stop order, from opposite ends, and meet part-way** (Mike, 30 Dec 2026: on their own orders "there'll be crossovers"). The plan covers only the runs picked for it. [Decision 0114](decisions/0114-plan-picked-runs-and-share-one.md).
 - **The day plan aims to finish 10 minutes before the deadline**, and works back from there (19 Nov 2026, Claude's proposal, accepted by Mike with stage 1).
 - Enforced by the database, not just the screens: only dispatchers can change locations, policies, assignments or people.
 - There must always be at least one active dispatcher. Switching someone off locks them out immediately; their history stays.
