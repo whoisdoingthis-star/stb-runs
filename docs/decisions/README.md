@@ -112,6 +112,7 @@ One short record per decision. Never deleted; a reversed decision gets a new rec
 | 0111 | [Closing a run remembers the drivers typed before](0111-closing-a-run-remembers-drivers.md) | 2026-12-22 | Accepted |
 | 0113 | [Using another driver's order for a run](0113-use-another-drivers-order.md) | 2026-12-30 | Accepted |
 | 0115 | [Phones keep only recent runs, and a tick is never dropped](0115-phones-keep-recent-runs.md) | 2026-12-30 | Accepted |
+| 0116 | [A morning can be left out of Stan's analysis](0116-mornings-left-out-of-the-analysis.md) | 2026-12-30 | Accepted |
 | 0065 | [Stan's School and Sandbox Stan: training that can't go out of date](0065-stans-school.md) | 2026-11-23 | Accepted |
 
 Records are append-only: CI refuses a change to an existing record other than its Status line. To reverse a decision, write a new one that supersedes it.

@@ -40,6 +40,7 @@ import { avatar } from './avatars.js';
 import { runMapData, pingText } from './runmap.js';
 import { buildReport, evidenceText, nzDate, reportFileName, reportRef } from './report.js';
 import { buildInsights, EARLY_DAYS, duration, runMornings } from './insights.js';
+import { learnFrom, leftOutBetween } from './leftout.js';
 import { runStats, buildPlan, planText, clockTime } from './dayplan.js';
 import { STAN_LINES, linesToRecord } from './stanlines.js';
 import { playStanClip } from './stanfx.js';
@@ -113,6 +114,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
     try { D.ideas = await app.store.loadIdeas(); } catch { D.ideas = null; } // null = table not there yet
     // Morning watch (decision 0028): the deadlines, and how long each run has taken before (app ticks only).
     D.deadlines = (await app.store.getSetting('deadlines')) || null;
+    D.leftOut = (await app.store.getSetting('left_out_days')) || null; // mornings not to learn from (decision 0116)
     try { const tm = app.store.loadRunTimes ? await app.store.loadRunTimes() : must(await sb.from('run_times').select('*').in('run_id', allIds.slice(0, 300))); D.times = Object.fromEntries(tm.map((x) => [x.run_id, x])); } catch { D.times = {}; }
   }
   // The delivery day the overview is about: today or the next one loaded, else the latest.
@@ -424,7 +426,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
   }
 
   // ---- Morning watch (decision 0028): each run against its deadline, and a summary to send on
-  const usualFor = (route, exceptId) => typicalDuration(D.runs.filter((r) => r.route === route && r.id !== exceptId && D.times[r.id]).map((r) => ({ first: Date.parse(D.times[r.id].first_tick), last: Date.parse(D.times[r.id].last_tick), ticks: D.times[r.id].ticks })));
+  const usualFor = (route, exceptId) => typicalDuration(learnFrom(D.runs, D.leftOut).filter((r) => r.route === route && r.id !== exceptId && D.times[r.id]).map((r) => ({ first: Date.parse(D.times[r.id].first_tick), last: Date.parse(D.times[r.id].last_tick), ticks: D.times[r.id].ticks })));
   const watchOf = (r, now = Date.now()) => {
     const dl = deadlineFor(r.delivery_date, D.deadlines || DEFAULT_DEADLINES);
     // Only newspapers are held to the deadline; magazines ticked later don't make a run late (decision 0106).
@@ -683,6 +685,10 @@ export async function viewDispatch(ctx, tab = 'overview') {
   // this loads the rows for the dates and lays the findings out.
   const INS = { from: null, to: null, data: null, loading: false, error: null, rows: null, km: null, kmBusy: null, kmStop: false, kmError: null };
   async function loadInsights(from, to) {
+    const rows = await loadInsightRows(from, to);
+    return { ...rows, runs: learnFrom(rows.runs, D.leftOut) }; // the ticks stay: complaints are answered from them
+  }
+  async function loadInsightRows(from, to) {
     if (app.store.loadInsights) return app.store.loadInsights(from, to, D.register); // (test page)
     const runs = must(await sb.from('runs').select('id, route, delivery_date').gte('delivery_date', from).lte('delivery_date', to).order('delivery_date').limit(2000));
     const ids = runs.map((r) => r.id); const ticks = []; const lines = [];
@@ -974,6 +980,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
         M.perRun.length ? h('div', { class: 'ins-runs-h' }, 'Run by run', h('span', { class: 'small muted' }, ' · completion time is first tick to last tick of the morning, averaged; “per delivery” is that time shared across the stops')) : null,
         M.perRun.length ? h('div', { class: 'ins-runs' }, M.perRun.map(runTile)) : null);
     };
+    const leftOutNote = () => { const xs = leftOutBetween(D.leftOut, INS.from, INS.to); return xs.length ? h('p', { class: 'small muted' }, `Left out of these figures: ${xs.map((x) => `${new Date(`${x.date}T12:00:00`).toLocaleDateString('en-NZ', { weekday: 'short', day: 'numeric', month: 'short' })}${x.why ? ` (${x.why})` : ''}`).join('; ')}.`) : null; };
     function paint() {
       const I = INS.data;
       box.replaceChildren(...[
@@ -981,6 +988,7 @@ export async function viewDispatch(ctx, tab = 'overview') {
           h('div', { class: 'ins-dates' }, h('label', null, 'From ', from), h('label', null, 'To ', to), h('button', { class: 'btn primary', onclick: run, disabled: INS.loading || null }, INS.loading ? 'Working it out…' : I ? 'Update' : 'Show insights'),
             I ? h('button', { class: 'btn', onclick: async () => { try { await navigator.clipboard.writeText(asText(I)); toast('Copied. Paste it into a message.'); } catch { toast('Couldn’t copy on this device.'); } } }, 'Copy as text') : null)),
         INS.error ? h('p', { class: 'bad' }, `Couldn’t work it out: ${INS.error}`) : null,
+        !I ? null : leftOutNote(),
         !I ? null : banner(I),
         !I ? null : kmBlock(),
         !I ? null : predictorBlock(),

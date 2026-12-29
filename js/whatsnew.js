@@ -15,6 +15,10 @@
 //          record new ones on Dispatch → Set-up → Stan's voice)
 
 export const UPDATES = [
+  { id: '2026-12-30-left-out', date: '2026-12-30', for: ['driver', 'helper', 'dispatcher'], idea: 'Mike', title: 'Wednesday’s stop-start run doesn’t count',
+    what: 'The morning of 30 December is left out of your usual times, your pace graph and your clean mornings, so it can’t pull them down. It’s left out of Insights and the Day plan too. Your ticks from that day are all still there.',
+    why: 'There was a lot of stopping and starting while fixes went in, so it isn’t a fair picture of how you deliver.',
+    say: "You know that stop-start morning on the 30th? I'm not counting it. It won't change your usual times, your pace, or your clean mornings. Your ticks are all still there, I'm just not learning from them." },
   { id: '2026-12-30-another-order', date: '2026-12-30', for: ['driver', 'helper'], idea: 'Mike', title: 'Use another driver’s order',
     what: 'On a run, tap “👥 Others…” next to My order and Sheet order, and pick whose order to use. It’s for that run only, unless you choose “Until I change it”. Tap My order to go back. Their order and yours don’t change.',
     why: 'When two of you share a run, use the same order: one starts at each end and you meet in the middle.',

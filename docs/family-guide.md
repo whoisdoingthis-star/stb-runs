@@ -102,6 +102,7 @@ Stan now speaks at the big moments: when you go on duty (he'll say good morning 
 When you go off duty, Stan shows you how the morning went (if you forget, he shows you the next time you open the app):
 - **The big line at the top:** when your last paper went out, and how long before the deadline (or after it).
 - **The boxes:** time at the depot, time on the run, stops and papers, **km on the runs** (worked out from where you ticked) and **km on the clock** (from your odometer readings).
+- **A morning left out:** if a morning was all stop and start (fixes going in, say), Mike can have it left out. The card still shows when the runs were in, but no pace, and it doesn't change your usual or break your clean mornings.
 - **Pace:** how many minutes quicker or slower you were than **your own usual** for the same runs, and a little graph of your last mornings. Above the dotted line is quicker; the big yellow dot is today. You're only ever compared with yourself.
 - **Quality:** every stop ticked; how many ticks were made at the address (tick as you drop the paper, not a few houses on); and any ticks with no location, which means location needs switching on for the app.
 
