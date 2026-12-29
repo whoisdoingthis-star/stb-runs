@@ -13,7 +13,7 @@ flowchart LR
 ## Pieces
 | Piece | Where | What it does |
 |---|---|---|
-| Web app | `index.html`, `js/`, hosted on GitHub Pages | Everything the family sees. Static files, no build step. Works offline once opened (`sw.js`). |
+| Web app | `index.html`, `js/`, hosted on GitHub Pages | Everything the family sees. Static files, no build step. Works offline once opened (`sw.js`). The phone keeps the last three days' runs and every unsent tick (`js/phonestore.js`, [0115](decisions/0115-phones-keep-recent-runs.md)). |
 | Parser | `js/parser.js` | Reads the PDF by text position (pdf.js), builds one tile per address, checks totals, matches Key Report items (a continuation page takes its route from the number printed at its foot, which is never read as a row). The same code runs on the phone and in the fetcher. |
 | Evening fetch | `fetcher/fetch-run-sheets.mjs`, `.github/workflows/fetch-run-sheets.yml` | Started by Supabase's scheduler (`run_sheet_tick()`, [0092](decisions/0092-fetch-triggered-by-supabase.md)) every 15 minutes from 19:05 to 05:00 NZ until all five runs are in; GitHub's own schedule is a backup. Signs in to RouteSmart in a hidden browser, requests the report, parses and checks it, saves each run, stores the PDF, and records the outcome in `fetch_attempts`. |
 | Fetch watch | `run_sheet_tick()` (pg_cron), `.github/workflows/fetch-alert.yml` | At 21:30 NZ, if the runs still aren't in: a notice to Mike on Stan's board and a deliberately failing "Run sheets alert" job, so GitHub emails him. All-clear notice if they land later. |

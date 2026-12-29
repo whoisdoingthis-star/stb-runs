@@ -6,13 +6,9 @@
 
 import { lineRows, runRow, changeRecord, keptTicks, withDeadlineCounts } from './rows.js';
 import { seqTarget } from './sequence.js';
+import { LS, whenFull, clearOldRuns } from './phonestore.js';
 import { applyLate, adjustSummary, specialRunLines, specialSummary, mergeIntoRun, takeOutOfRun } from './late.js';
 
-const LS = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* storage full or blocked */ } },
-  del(k) { try { localStorage.removeItem(k); } catch { /* ignore */ } },
-};
 
 export const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16); }));
@@ -400,6 +396,10 @@ export class SupabaseStore extends Base {
     this.sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
     this.me = null;
     this.flushing = false;
+    // The phone keeps the last few days' runs; the database has the rest (decision 0115). If it still fills up, only today's stay.
+    const day = (back) => new Date(Date.now() - back * 864e5).toLocaleDateString('en-CA', { timeZone: 'Pacific/Auckland' });
+    whenFull(() => clearOldRuns(day(0)));
+    try { clearOldRuns(day(3)); } catch { /* storage blocked */ }
     window.addEventListener('online', () => this.flush());
     setInterval(() => this.flush(), 20000);
   }
@@ -1043,8 +1043,10 @@ export class SupabaseStore extends Base {
     }
   }
   async flush() {
-    if (this.flushing || !navigator.onLine) return;
-    this.flushing = true;
+    // A send that never answers (a phone moving between towers) must not stop every later one: after 25 s, send again. Ticks carry
+    // their own id, so sending one twice is harmless.
+    if ((this.flushing && Date.now() - this.flushAt < 25000) || !navigator.onLine) return;
+    this.flushing = true; this.flushAt = Date.now();
     try { await this.flushSeqs(); } catch { /* offline */ }
     try { await this.flushDuty(); } catch { /* offline */ }
     try { await this.flushIdeas(); } catch { /* offline */ }
