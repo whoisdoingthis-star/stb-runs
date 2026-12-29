@@ -41,9 +41,10 @@ export function crewsByDay(events = []) {
  * crewEvents: everyone's on-duty events for the period (who was with whom) · date: the delivery day
  * runs, ticks: the last few weeks, today included (store.loadCardRows) · todayRuns: today's runs with summary, done, notDelivered
  * duty: the driver's own duty events, when the driver is the one looking (for depot time) · deadlines: the settings
+ * leftOut: this day is left out of the analysis (decision 0116): the outcome still shows, but no pace, trend or tick quality
  * Returns null if there is nothing to show (a helper with no driver today, or a driver whose crew did no run), else the card.
  */
-export function buildShiftSummary({ name, helper = false, crewEvents = [], date, runs = [], ticks = [], todayRuns = [], duty = [], deadlines } = {}) {
+export function buildShiftSummary({ name, helper = false, crewEvents = [], date, runs = [], ticks = [], todayRuns = [], duty = [], deadlines, leftOut = false } = {}) {
   const byDay = crewsByDay(crewEvents);
   const drivenBy = (who, d) => (byDay.get(d) || []).find((c) => c.helpers.includes(who))?.driver || null;
   const driver = helper ? drivenBy(name, date) : name;
@@ -80,11 +81,11 @@ export function buildShiftSummary({ name, helper = false, crewEvents = [], date,
   const paceOf = (who, d) => { const u0 = usual(who); const ms = mornings.filter((m) => m.date === d && timed(m) && did(who, m) && u0.has(m.route)); if (!ms.length) return null;
     const u = ms.reduce((n, m) => n + u0.get(m.route), 0); const a = ms.reduce((n, m) => n + m.durationMs / 60e3, 0);
     return { usualMin: Math.round(u), actualMin: Math.round(a), diffMin: Math.round(u - a), pct: Math.round(((u - a) / u) * 100), runs: ms.map((m) => runName(m.route)) }; };
-  const p = paceOf(driver, date);
+  const p = leftOut ? null : paceOf(driver, date);
   const unmeasured = today.filter((m) => m.bulk).map((m) => runName(m.route));
-  const pace = p ? { ...p, word: Math.abs(p.pct) <= SAME_PCT ? 'same' : p.pct > 0 ? 'quicker' : 'slower', unmeasured } : { word: 'none', unmeasured, why: today.every((m) => m.bulk) ? 'bulk' : 'new' };
+  const pace = p ? { ...p, word: Math.abs(p.pct) <= SAME_PCT ? 'same' : p.pct > 0 ? 'quicker' : 'slower', unmeasured } : { word: 'none', unmeasured, why: leftOut ? 'leftout' : today.every((m) => m.bulk) ? 'bulk' : 'new' };
   // The trend. A driver's is their own mornings. A helper's is each day's driver: whoever they were with that day.
-  const days = [...new Set(mornings.map((m) => m.date))].filter((d) => d <= date).sort();
+  const days = [...new Set(mornings.map((m) => m.date))].filter((d) => d <= date && !(leftOut && d === date)).sort();
   const trend = days.map((d) => { const who = helper ? drivenBy(name, d) : driver; const x = who ? paceOf(who, d) : null; return x ? { date: d, pct: x.pct, driver: who } : null; }).filter(Boolean).slice(-TREND_DAYS);
 
   // ---- quality: ticks made at the letterbox ----
@@ -97,7 +98,7 @@ export function buildShiftSummary({ name, helper = false, crewEvents = [], date,
     const seen = pts.get(t.address_key); if (m.bulk || !seen || seen.length < USUAL_MIN || (t.accuracy_m ?? 0) > 50) continue;
     checked += 1; if (metres({ lat: median(seen.map((x) => x.lat)), lng: median(seen.map((x) => x.lng)) }, t) <= AWAY_M) at += 1;
   }
-  const quality = { allTicked, done, total, notDelivered, ticks: ticksMade, checked, atPct: checked >= 10 ? Math.round((at / checked) * 100) : null, noGps };
+  const quality = { allTicked, done, total, notDelivered, ticks: ticksMade, checked, atPct: !leftOut && checked >= 10 ? Math.round((at / checked) * 100) : null, noGps };
 
   // ---- what Stan says: one line about the outcome, one about the pace, one about the ticks (keys into js/stanlines.js) ----
   const say = [];
@@ -111,7 +112,7 @@ export function buildShiftSummary({ name, helper = false, crewEvents = [], date,
 
 /** The pace line in words. */
 export function paceText(pace, whose = 'your') {
-  if (pace.word === 'none') return pace.why === 'bulk' ? 'Couldn’t measure the pace today: the stops were ticked together.' : `No usual to compare with yet. I need ${USUAL_MIN} mornings on a run first.`;
+  if (pace.word === 'none') return pace.why === 'leftout' ? 'Today is left out of your usual times, so there’s no pace to show.' : pace.why === 'bulk' ? 'Couldn’t measure the pace today: the stops were ticked together.' : `No usual to compare with yet. I need ${USUAL_MIN} mornings on a run first.`;
   const on = `for ${names(pace.runs)}`;
   const base = pace.word === 'same' ? `Right on ${whose} usual ${on} (${pace.actualMin} min).` : `${Math.abs(pace.diffMin)} min ${pace.word} than ${whose} usual ${on}: ${pace.actualMin} min against ${pace.usualMin}.`;
   return pace.unmeasured.length ? `${base} ${names(pace.unmeasured)} not counted (ticked together).` : base;

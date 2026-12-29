@@ -406,7 +406,8 @@ function stanCardSlot() {
   if (st?.date === today) { show(st); return slot; }
   (async () => {
     try {
-      const [{ driverCards, pickCard }, rows, deadlines] = await Promise.all([import('./insights.js'), app.store.loadCardRows(14), app.store.getSetting('deadlines').catch(() => null)]);
+      const [{ driverCards, pickCard }, { learnFrom }, rows, deadlines, leftOut] = await Promise.all([import('./insights.js'), import('./leftout.js'), app.store.loadCardRows(14), app.store.getSetting('deadlines').catch(() => null), app.store.getSetting('left_out_days').catch(() => null)]);
+      rows.runs = learnFrom(rows.runs, leftOut);
       const seen = cardStore.get(`${key}.seen`, {});
       const card = pickCard(driverCards({ name: app.me.name, ...rows, deadlines: deadlines || undefined }), { today, seen, prefs: cardStore.get(`${key}.prefs`, {}) });
       const now = { date: today, card, done: false }; cardStore.set(key, now);
@@ -697,12 +698,12 @@ setTimeout(() => { if (stanOn() && app.store && navigator.onLine !== false) load
 const noSheet = (ms = 120000) => new Promise((ok) => { const t0 = Date.now(); const tick = () => (!document.querySelector('.sheet-backdrop') || Date.now() - t0 > ms ? ok() : setTimeout(tick, 400)); tick(); });
 /** Works out my crew's morning from the last four weeks. Returns the card, or null if we did no run today. */
 async function loadSummary(todayRuns) {
-  const [{ buildShiftSummary }, rows, deadlines, crewEvents, crew] = await Promise.all([import('./shiftsummary.js'), app.store.loadCardRows(28), app.store.getSetting('deadlines').catch(() => null), app.store.loadCrewEvents(28).catch(() => []), app.crew ? app.crew : app.store.crewList().catch(() => [])]);
+  const [{ buildShiftSummary }, { learnFrom, leftOutDays }, leftOut, rows, deadlines, crewEvents, crew] = await Promise.all([import('./shiftsummary.js'), import('./leftout.js'), app.store.getSetting('left_out_days').catch(() => null), app.store.loadCardRows(28), app.store.getSetting('deadlines').catch(() => null), app.store.loadCrewEvents(28).catch(() => []), app.crew ? app.crew : app.store.crewList().catch(() => [])]);
   const helper = (crew || []).some((c) => c.name === app.me.name && c.crew === 'helper');
-  const sum = buildShiftSummary({ name: app.me.name, helper, crewEvents, date: nzToday(), runs: rows.runs, ticks: rows.ticks, todayRuns, duty: app.store.myDuty(), deadlines: deadlines || undefined });
+  const sum = buildShiftSummary({ name: app.me.name, helper, crewEvents, date: nzToday(), leftOut: leftOutDays(leftOut).has(nzToday()), runs: learnFrom(rows.runs, leftOut, nzToday()), ticks: rows.ticks, todayRuns, duty: app.store.myDuty(), deadlines: deadlines || undefined });
   // Clean mornings in a row, and the family's week (decision 0053). Kept on the phone for the line on the Runs page.
   if (sum) { try {
-    const k = await import('./streaks.js'); const all = k.crewMornings({ runs: rows.runs, ticks: rows.ticks, crewEvents, deadlines: deadlines || undefined });
+    const k = await import('./streaks.js'); const all = k.crewMornings({ runs: learnFrom(rows.runs, leftOut), ticks: rows.ticks, crewEvents, deadlines: deadlines || undefined });
     const st = k.streak(k.personDays(all, app.me.name).filter((d) => d.date <= sum.date));
     if (st.last?.date === sum.date) {
       const bestKey = `stb.streak.best.${app.me.name}`; const best = Math.max(st.best, Number(pref(bestKey, '0')) || 0);
